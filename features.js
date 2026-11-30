@@ -75,7 +75,7 @@ export function whenState(a, now) {
   return cur >= at ? 'due' : 'soon';
 }
 
-export function buildBoardPrompt({ user, player, rels = [], active = [], avoid = [], currency = 'Coin' }) {
+export function buildBoardPrompt({ user, player, rels = [], active = [], avoid = [], currency = 'Coin', includeLocation = false }) {
   const when = [player?.date, player?.time].filter(Boolean).join(' ');
   const info = [
     when && `Story date/time: ${when}`,
@@ -91,7 +91,7 @@ export function buildBoardPrompt({ user, player, rels = [], active = [], avoid =
 Offer ${user} 3 NEW missions they could take right now, drawn from the current situation in the story (character sheets, lore, events, places, characters and unresolved threads). Each must fit the world and the moment, be different from the others in kind (for example combat, investigation, escort/delivery, a personal request from a character), and be doable inside the story.
 ${info}
 
-For each mission give: a short title, a rank (D, C, B, A or S - harder = higher), one sentence objective, how many steps/targets it takes (a whole number 1-6), a reward in ${currency} (a whole number, roughly 60 per rank step above D, plus a little extra for hard ones; D about 60-150, S about 500-900), and optionally the character who asks for it ("giver", from the known characters, or empty).
+For each mission give: a short title, a rank (D, C, B, A or S - harder = higher), one sentence objective, how many steps/targets it takes (a whole number 1-6), a reward in ${currency} (a whole number, roughly 60 per rank step above D, plus a little extra for hard ones; D about 60-150, S about 500-900), and optionally the character who asks for it ("giver", from the known characters, or empty).${includeLocation ? ' Include a location when it is established in the current story, using the field "location".' : ''}
 Language: the story's language (Thai unless the story uses another).
 
 Reply with JSON only, nothing else:
@@ -118,6 +118,7 @@ export function parseBoard(raw) {
       steps: Math.max(0, Math.min(10, Math.round(Number(o?.steps)) || 0)),
       reward: Math.max(0, Math.round(Number(o?.reward)) || 0),
       giver: t(o?.giver),
+      ...(t(o?.location) ? { location: t(o.location).slice(0, 140) } : {}),
     }))
     .filter((o) => o.title)
     .slice(0, 4);

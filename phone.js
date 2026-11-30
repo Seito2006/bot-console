@@ -38,16 +38,32 @@ export function totalUnread(phone) {
 
 export function clock(ts) {
   try {
-    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return new Date(ts).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   } catch {
     return '';
   }
 }
 
+export function storyMinutes(value) {
+  const match = /^(\d{1,2})[:.](\d{2})\s*(am|pm)?$/i.exec(String(value ?? '').trim().normalize('NFKC'));
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = match[3]?.toLowerCase();
+  if (minute > 59 || hour > 23 || (period && (hour < 1 || hour > 12))) return null;
+  if (period) hour = hour % 12 + (period === 'pm' ? 12 : 0);
+  return hour * 60 + minute;
+}
+
+export function formatStoryMinutes(minutes) {
+  const minuteOfDay = (minutes % 1440 + 1440) % 1440;
+  return [Math.floor(minuteOfDay / 60), minuteOfDay % 60].map(part => String(part).padStart(2, '0')).join(':');
+}
+
 const stamp = (m) => [m.sd, m.st].filter(Boolean).join(' ') || clock(m.ts);
 const lineOf = (m, user, char) => `[${stamp(m)}] ${m.from === 'me' ? user : char}: ${m.text}`;
 
-const NOISE = '(?:HI3_[A-Za-z]+|HI_Char|BC|think(?:ing)?|thought|reasoning|analysis|status|hud)';
+const NOISE = '(?:HI3_[A-Za-z]+|HI_Char|TH_PROJECT_HUD|Personnel_Dossier|BC|think(?:ing)?|thought|reasoning|analysis|status|hud)';
 
 export function stripNoise(text) {
   let s = String(text ?? '');
@@ -217,7 +233,7 @@ export function phoneContextBlock(phone, user) {
     const who = m.from === 'me' ? `${user} -> ${name}` : `${name} -> ${user}`;
     return `[${stamp(m)}] ${who}: ${text}`;
   });
-  return `[Smartphone message log: texts ${user} exchanged on their phone, outside the narrated scene (oldest first). They really happened: the characters involved remember them, others only know what they were told.\n${lines.join('\n')}]`;
+  return `[Smartphone message log: prior texts ${user} exchanged on their phone (oldest first). These messages already happened, including any shown in earlier story scenes. Continue from them without logging them again. Only the participants and anyone they told know the contents.\n${lines.join('\n')}]`;
 }
 
 const BCT_RE = /<!--\s*BCT\b([\s\S]*?)-->/gi;

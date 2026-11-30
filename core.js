@@ -92,11 +92,11 @@ export function computeState(profile, chat, manual, onReply) {
   for (let i = 0; i < chat.length; i++) {
     while (mi < edits.length && edits[mi].at <= i) deepMerge(state, edits[mi++].patch);
     const m = chat[i];
-    if (!m || m.is_user || m.is_system) continue;
-    for (const parse of profile.parsers) {
+    if (!m || m.is_system) continue;
+    for (const parse of (m.is_user ? profile.userParsers || [] : profile.parsers)) {
       for (const patch of parseCached(parse, m.mes || '')) applyPatch(state, patch);
     }
-    onReply?.(m, state);
+    if (!m.is_user) onReply?.(m, state);
   }
   while (mi < edits.length) deepMerge(state, edits[mi++].patch);
   return state;

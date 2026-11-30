@@ -8,6 +8,7 @@ export const HSR_TABS = [
   { id: 'bag', label: 'คลังไอเทม', icon: 'fa-box-open' },
   { id: 'skills', label: 'สกิล', icon: 'fa-bolt' },
   { id: 'phone', label: 'ข้อความ', icon: 'fa-message' },
+  { id: 'social', label: 'ฟีด', icon: 'fa-bullhorn' },
   { id: 'shop', label: 'ร้านค้า', icon: 'fa-store' },
   { id: 'rel', label: 'ความสัมพันธ์', icon: 'fa-heart' },
   { id: 'player', label: 'สถานะผู้เล่น', icon: 'fa-user' },

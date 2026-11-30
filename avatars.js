@@ -59,6 +59,79 @@ export const CHARS = [
 
 const EXTS = ['jpg', 'png', 'jpeg', 'webp'];
 const BASE = new URL('./avatars/', import.meta.url).href;
+const touhouPortraits = [
+  "Alice Margatroid",
+  "Aya Shameimaru",
+  "Byakuren Hijiri",
+  "Chimata Tenkyuu",
+  "Cirno",
+  "Eirin Yagokoro",
+  "Flandre Scarlet",
+  "Fujiwara no Mokou",
+  "Hata no Kokoro",
+  "Hecatia Lapislazuli",
+  "Hieda no Akyuu",
+  "Junko",
+  "Kaguya Houraisan",
+  "Kanako Yasaka",
+  "Kasen Ibaraki",
+  "Keiki Haniyasushin",
+  "Koishi Komeiji",
+  "Kosuzu Motoori",
+  "Mamizou Futatsuiwa",
+  "Maribel Hearn",
+  "Marisa Kirisame",
+  "Mima",
+  "Miyoi Okunoda",
+  "Mizuchi Miyadeguchi",
+  "Okina Matara",
+  "Reimu Hakurei",
+  "Reisen Udongein Inaba",
+  "Remilia Scarlet",
+  "Renko Usami",
+  "Rinnosuke Morichika",
+  "Sakuya Izayoi",
+  "Sanae Kochiya",
+  "Satori Komeiji",
+  "Seija Kijin",
+  "Shinki",
+  "Shinmyoumaru Sukuna",
+  "Suika Ibuki",
+  "Sumireko Usami",
+  "Suwako Moriya",
+  "Tenshi Hinanawi",
+  "Toyosatomimi no Miko",
+  "Utsuho Reiuji",
+  "Watatsuki no Toyohime",
+  "Youmu Konpaku",
+  "Yukari Yakumo",
+  "Yuuka Kazami",
+  "Yuyuko Saigyouji",
+  "Zanmu Nippaku",
+];
+const touhouNameKey = name => String(name || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+const touhouPortraitAliases = new Map(touhouPortraits.map(name => [touhouNameKey(name), name]));
+const firstNames = new Map();
+for (const name of touhouPortraits) {
+  const parts = touhouNameKey(name).split(' ');
+  if (parts.length === 2) touhouPortraitAliases.set(parts.slice().reverse().join(' '), name);
+  const first = parts[0];
+  firstNames.set(first, firstNames.has(first) ? null : name);
+}
+for (const [first, name] of firstNames) {
+  if (name && !touhouPortraitAliases.has(first)) touhouPortraitAliases.set(first, name);
+}
+for (const [alias, name] of [
+  ['akyuu hieda', 'Hieda no Akyuu'], ['hieda akyuu', 'Hieda no Akyuu'], ['akyuu', 'Hieda no Akyuu'],
+  ['mokou', 'Fujiwara no Mokou'], ['mokou fujiwara', 'Fujiwara no Mokou'],
+  ['miko', 'Toyosatomimi no Miko'], ['toyohime', 'Watatsuki no Toyohime'],
+  ['reisen', 'Reisen Udongein Inaba'], ['udonge', 'Reisen Udongein Inaba'],
+]) touhouPortraitAliases.set(alias, name);
+
+export function touhouAvatarName(name) {
+  return touhouPortraitAliases.get(touhouNameKey(name)) || '';
+}
+
 const HSR_ALIASES = new Map([
   ['march7th', 'March.jpg'],
   ['march7', 'March.jpg'],

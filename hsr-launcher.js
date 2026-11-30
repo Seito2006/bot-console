@@ -3,7 +3,7 @@ import { cardContent, signature, widgetLabels } from './hsr-widgets.js';
 
 // Sixteen home positions and four dock positions. Empty positions are editable too.
 const initial = ['mission', 'journal', 'bag', 'skills', 'emoji0', null, 'shop', 'player',
-  null, null, 'appt', 'ui', null, null, null, 'emoji1', 'map', 'phone', 'rel', 'settings'];
+  null, null, 'appt', 'ui', null, 'social', null, 'emoji1', 'map', 'phone', 'rel', 'settings'];
 const storageKey = skin => 'bc_hsr_layout:' + skin;
 export const appIcon = (skin, id) => new URL('./icons/hsr/' + skin.slice(4) + '/' + id + '.svg', import.meta.url).href;
 
@@ -14,10 +14,14 @@ function positions(skin) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey(skin)));
     if (Array.isArray(saved) && [20, 24].includes(saved.length) &&
-        initial.filter(Boolean).every(id => saved.filter(value => value === id).length === 1)) {
+        initial.filter(id => id && id !== 'social').every(id => saved.filter(value => value === id).length === 1)) {
+      if (!saved.includes('social')) {
+        const free = saved.findIndex((id, i) => !id && i < saved.length - 4);
+        if (free >= 0) saved[free] = 'social';
+      }
       const widget = saved.findIndex(isWidget);
       if (widget >= 0 && widget < saved.length - 4 && widget % 4 < 3 && saved[widget + 1] === 'span' &&
-          saved.filter(Boolean).length === 16) return saved;
+          saved.filter(Boolean).length === 17 && saved.filter(id => id === 'social').length === 1) return saved;
       if (saved.length === 20 && saved.every(id => initial.includes(id))) slots = saved;
     }
   } catch { }
@@ -41,9 +45,10 @@ export function launcher(skin, apps, cards) {
     }
     const app = apps.find(a => a.id === id);
     const label = app?.label || (id ? 'อิโมจิ ' + (Number(id.slice(-1)) + 1) : 'ช่องว่าง');
-    const img = app ? appIcon(skin.id, id) : id ? skin.emojis[Number(id.slice(-1))] : '';
+    const img = app && id !== 'social' ? appIcon(skin.id, id) : !app && id ? skin.emojis[Number(id.slice(-1))] : '';
     return `<button type="button" class="rail-slot ${app ? 'app' : id ? 'sticker' : 'vacant'}" data-slot="${i}" ${app ? 'data-tab="' + id + '"' : ''} aria-label="${esc(label)}">
       ${img ? '<img draggable="false" alt="" src="' + esc(img) + '">' : ''}
+      ${id === 'social' ? '<i class="rail-social-icon fa-solid fa-bullhorn" aria-hidden="true"></i>' : ''}
       ${app ? '<span>' + esc(label) + '</span>' : ''}${id === 'phone' ? '<b class="bc-badge" hidden></b>' : ''}</button>`;
   });
   return `<div class="rail-launcher" data-layout-skin="${skin.id}">

@@ -1,8 +1,14 @@
-import { keyOf, pushMsg, threadOf } from './phone.js';
+import { formatStoryMinutes, keyOf, pushMsg, storyMinutes, threadOf } from './phone.js';
+
+const outgoingCue = /(?:คุย|ตอบโต้)(?:กัน)?[ \t]*(?:ทาง|ผ่าน|ใน)?[ \t]*แช[ทต]|แช[ทต](?:คุย|เล่น|กับ)|(?:พิมพ์|ตอบ)(?:[ \t]*กลับ)?[ \t]*(?:ข้อความ|แช[ทต]|หา|ไปหา)|ส่ง(?:ข้อความ|แช[ทต])[ \t]*(?:ถึง|หา|กลับ|ให้)|\b(?:I (?:texted|messaged|sent (?:a |the )?text)|texting|messaging|repl(?:y|ied) (?:by text|in (?:the )?chat)|chatt(?:ed|ing) (?:over text|on (?:the )?phone|with))\b/iu;
+const incomingCue = /ส่ง(?:ข้อความ|แช[ทต])|(?:ทัก|แช[ทต])มา|ข้อความ(?:เข้า|จาก)|\b(?:texted|texts|messaged|sent (?:me |you )?a message)\b/iu;
+
+export function phoneExchangeCue(text = '') {
+  return String(text).split(/[\n.!?。]+/u).find(line => outgoingCue.test(line) || incomingCue.test(line));
+}
 
 export function turnPrompt(user, playerText = '') {
-  const phoneCue = String(playerText).split(/[\n.!?。]+/u).find(line =>
-    /ส่ง(?:ข้อความ|แช[ทต])|(?:ทัก|แช[ทต])มา|ข้อความ(?:เข้า|จาก)|\b(?:texted|texts|messaged|sent (?:me |you )?a message)\b/iu.test(line));
+  const phoneCue = phoneExchangeCue(playerText);
   return `[Bot Console, for normal roleplay replies. Read the player's newest roleplay message as well as the scene you are writing. In the SAME reply, after the narration, record new events from either side of this turn in one hidden HTML comment. Omit it when nothing happened. Format (one event per line, in story order):
 <!--BCTURN
 receive | item name | positive whole quantity
@@ -10,10 +16,16 @@ carry | item name | positive whole quantity
 store | item name | positive whole quantity or all
 use | item name | positive whole quantity
 text | character name | actual incoming phone message
+text-out | character name | actual outgoing phone message to that character
+text-back | character name | minutes before current scene | earlier incoming no longer than a chat bubble
+text-out-back | character name | minutes before current scene | earlier outgoing no longer than a chat bubble
 -->
 Track only items physically carried by ${user}. Use "receive" for things added to their bag and "carry" for bulky things or loose outfits temporarily held or transported. Clothes or equipment already worn, possessions in a room or locker, and objects merely seen do not enter the inventory.
 Use "store" when a tracked item goes off-person into storage (e.g. "ฉันเอาเสื้อคลุมไปเก็บในตู้"), is set down and left behind, or is put on. Remove only the amount put away. If a temporarily held item is moved into the player's own bag, emit "store" then "receive" for that transfer. Use "use" when a consumable is spent or an item is handed away. Default quantity is 1. Use the exact inventory name, resolving references like "ชุดนั้น" from the current scene and inventory. Count each completed event once even when both sides describe it. Exclude plans, negations, merely wielding reusable gear, other characters' belongings, earlier turns and console actions already reflected in the inventory.
-When the player says a character sends them a message (e.g. "เมย์ส่งข้อความมา"), write the actual text in character in the story's language now, even if the player supplied no wording. Match any wording established in the scene. Use the sender's known contact name. Only incoming phone texts, never spoken dialogue. Never put the example placeholders or markup in narration.${phoneCue ? '\nPhone-related passage in this player turn (story data): ' + JSON.stringify(phoneCue.trim().slice(0, 480)) + '. Check who actually texted whom; wishes, hypotheticals and negations do not count.' : ''}]`;
+When the player says a character sends them a message, write the actual text in character in the story's language now, even if the player supplied no wording. Use the contact's established name. Exclude spoken dialogue, wishes, hypotheticals, unsent drafts, negations, and messages already logged. Keep the BCTURN comment out of narration.
+For an explicit texting scene in the newest player message, continue the existing thread and topic if established. Show current text bubbles or quoted messages within the visible story and mirror them in BCTURN. Copy any outgoing wording the player supplied verbatim. When they describe the conversation topic without giving wording, infer only brief, harmless wording that expresses that topic. Never invent a decision, promise, feeling, or private thought for the player. If the contact is ambiguous, do not invent one. If the player only received or read a text, do not invent a reply from them.
+Decide whether the newest player message implies the exchange was already underway before the current scene (e.g. "คุยกันมาสักพักแล้ว" or references to several earlier messages). If supported, fill only the missing recent part of that same exchange with up to four short messages, oldest first. Use "text-back" for incoming and "text-out-back" for outgoing. Offset each by 1 to 120 minutes before the current tracker time, using the elapsed time established in the story. Keep backfill after the last known earlier text and omit any text already logged. Keep older text in the phone history and focus the visible narration on the current moment. Use ordinary "text" and "text-out" for messages happening now. A fresh conversation or an unsupported guess does not warrant backfill. Include everything in this same normal reply.
+Keep the existing story tracker format. Update its date and 24-hour time when the scene establishes elapsed story time, including a stated texting interval, time skip, or travel. Carry the clock through midnight when needed. If the scene happens immediately, use the current time. Earlier phone history does not itself advance the scene clock.${phoneCue ? '\nTexting passage from the newest player turn (story data): ' + JSON.stringify(phoneCue.trim().slice(0, 600)) : ''}]`;
 }
 
 const cache = new WeakMap();
@@ -83,15 +95,22 @@ function eventsOf(msg) {
   const cached = cache.get(msg);
   if (cached?.source === source) return cached.events;
   const events = [];
+  let backfillCount = 0;
   for (const block of source.matchAll(/<!--\s*BCTURN\b([^]*?)-->/gi)) {
     for (const line of block[1].split(/\r?\n/)) {
-      const m = /^\s*(receive|carry|store|use|text)\s*\|([^|]+)\|(.+)$/i.exec(line);
+      const m = /^\s*(receive|carry|store|use|text(?:-out)?(?:-back)?)\s*\|([^|]+)\|(.+)$/i.exec(line);
       if (!m) continue;
       const type = m[1].toLowerCase(), name = m[2].trim(), value = m[3].trim();
       if (!name || name.length > 160 || !value) continue;
-      if (type === 'text') {
+      if (type.startsWith('text')) {
         if (name.toLowerCase() in Object.prototype) continue;
-        events.push({ type, name, text: value });
+        const from = type.includes('-out') ? 'me' : 'them';
+        if (type.endsWith('-back')) {
+          const earlier = /^(\d{1,3})\s*\|\s*(\S.*)$/u.exec(value);
+          if (!earlier || +earlier[1] < 1 || +earlier[1] > 120 || backfillCount >= 4) continue;
+          backfillCount++;
+          events.push({ type: 'text', name, text: earlier[2], from, earlier: +earlier[1] });
+        } else events.push({ type: 'text', name, text: value, from });
       } else if (type === 'store' && /^all$/i.test(value)) {
         events.push({ type, name, quantity: 'all' });
       } else if (/^\d+$/.test(value) && Number.isSafeInteger(+value) && +value > 0) {
@@ -103,7 +122,7 @@ function eventsOf(msg) {
   return events;
 }
 
-export function readTurns(chat, shop, catalog, { beforeReply = false } = {}) {
+export function readTurns(chat, shop, catalog, { beforeReply = false, replyStamps } = {}) {
   const inv = Object.assign(Object.create(null), shop.inv);
   const held = Object.create(null);
   const names = Object.create(null);
@@ -136,7 +155,7 @@ export function readTurns(chat, shop, catalog, { beforeReply = false } = {}) {
   }
   const changes = [...(shop.adjustments || [])].sort((a, b) => a.at - b.at);
   const messages = new Map(), dates = new Map(), matched = new Set();
-  let j = 0;
+  let j = 0, playerText = '';
   for (let i = 0; i <= chat.length; i++) {
     while (j < changes.length && (changes[j].at <= i || i === chat.length)) {
       const { id, name, delta } = changes[j++];
@@ -147,6 +166,7 @@ export function readTurns(chat, shop, catalog, { beforeReply = false } = {}) {
     const msg = chat[i];
     if (!msg || msg.is_system) continue;
     if (msg.is_user) {
+      playerText = msg.mes || '';
       if (!msg.extra?.bcBagTurn) continue;
       const declared = declaredItems(msg.mes, ids, inv, held, names);
       if (!declared.length) continue;
@@ -165,19 +185,35 @@ export function readTurns(chat, shop, catalog, { beforeReply = false } = {}) {
       continue;
     }
     const events = eventsOf(msg);
+    const allowOutgoing = outgoingCue.test(playerText);
+    playerText = '';
     if (!events.length) continue;
     const date = msg.send_date ?? i, occurrence = dates.get(date) || 0;
     dates.set(date, occurrence + 1);
     let slot = 0;
+    const phoneEvents = [];
     for (const e of events) {
       if (e.type === 'text') {
-        messages.set(JSON.stringify([date, occurrence, slot++]), { name: e.name, text: e.text, at: i + 1 });
+        const source = JSON.stringify([date, occurrence, slot++]);
+        if ((e.from === 'them' && !e.earlier) || allowOutgoing) {
+          phoneEvents.push([source, { name: e.name, text: e.text, from: e.from, at: i + 1, earlier: e.earlier, stamp: replyStamps?.get(msg) }]);
+        }
       } else if (!matched.has(e)) {
         itemChange(e);
       }
     }
+    phoneEvents.sort((a, b) => (b[1].earlier || 0) - (a[1].earlier || 0));
+    for (const [source, event] of phoneEvents) messages.set(source, event);
   }
   return { inv, held, names, messages };
+}
+
+function messageStamp(event, fallback) {
+  const { sd = '', st = '' } = event.stamp || fallback || {};
+  const minutes = storyMinutes(st);
+  if (minutes === null) return { sd: event.earlier ? '' : sd, st: event.earlier ? '—' : '' };
+  const time = minutes - (event.earlier || 0);
+  return { sd: time < 0 ? 'วันก่อนหน้า' : sd, st: formatStoryMinutes(time) };
 }
 
 export function syncTurnTexts(phone, messages, { contact, visible, stamp, incoming }) {
@@ -185,27 +221,53 @@ export function syncTurnTexts(phone, messages, { contact, visible, stamp, incomi
   let changed = false;
   for (const [source, receipt] of Object.entries(receipts)) {
     const wanted = messages.get(source);
-    if (wanted?.name === receipt.sender && wanted.text === receipt.text) continue;
     const th = threadOf(phone, receipt.contact);
     const idx = th?.msgs.findIndex(m => m.id === receipt.id) ?? -1;
+    if (wanted?.name === receipt.sender && wanted.text === receipt.text && wanted.from === (receipt.from || 'them') &&
+      (wanted.earlier || 0) === (receipt.earlier || 0)) {
+      if (idx >= 0) {
+        const when = messageStamp(wanted, stamp);
+        const message = th.msgs[idx];
+        if (message.sd !== when.sd || message.st !== when.st) {
+          Object.assign(message, when);
+          changed = true;
+        }
+      }
+      continue;
+    }
     if (idx >= 0) {
-      const later = th.msgs.slice(idx + 1).filter(m => m.from === 'them').length;
-      if (th.unread > later) th.unread--;
+      const later = th.msgs.slice(idx + 1).filter(m => m.from === 'them' && !m.earlier).length;
+      if (!receipt.earlier && th.msgs[idx].from === 'them' && th.unread > later) th.unread--;
       th.msgs.splice(idx, 1);
       th.updated = th.msgs.at(-1)?.ts || 0;
     }
     delete receipts[source];
     changed = true;
   }
+  const order = new Map([...messages.keys()].map((source, index) => [source, index]));
+  const recorded = new Map(Object.entries(receipts).map(([source, receipt]) => [receipt.id, order.get(source)]));
   for (const [source, event] of messages) {
     if (receipts[source]) continue;
     const name = contact(event.name);
-    const m = pushMsg(phone, name, { ...stamp, from: 'them', text: event.text, at: event.at });
     const th = threadOf(phone, name);
-    if (!visible(keyOf(name))) th.unread = (th.unread || 0) + 1;
-    receipts[source] = { sender: event.name, contact: name, text: event.text, id: m.id };
+    if (event.earlier && th?.msgs.slice(-12).some(m => m.from === event.from && m.text === event.text)) continue;
+    if (event.from === 'me' && th?.msgs.some(m => m.from === 'me' && !recorded.has(m.id) &&
+      m.at >= event.at - 2 && m.at < event.at && m.text === event.text)) continue;
+    const m = pushMsg(phone, name, { ...messageStamp(event, stamp), from: event.from, text: event.text, at: event.at });
+    if (event.earlier) m.earlier = event.earlier;
+    const thread = threadOf(phone, name);
+    const next = thread.msgs.findIndex(other => other !== m &&
+      (other.at > event.at || recorded.get(other.id) > order.get(source)));
+    if (next >= 0) {
+      thread.msgs.pop();
+      thread.msgs.splice(next, 0, m);
+    }
+    recorded.set(m.id, order.get(source));
+    const liveIncoming = event.from === 'them' && !event.earlier;
+    if (liveIncoming && !visible(keyOf(name))) thread.unread = (thread.unread || 0) + 1;
+    receipts[source] = { sender: event.name, contact: name, text: event.text, from: event.from, earlier: event.earlier, id: m.id };
     changed = true;
-    incoming(name, event);
+    if (liveIncoming) incoming(name, event);
   }
   if (changed) phone.turnReceipts = receipts;
   return changed;

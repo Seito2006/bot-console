@@ -3,6 +3,7 @@ import { hi3Parser } from './adapters-hi3.js';
 import { applyHsrPatch, hsrParser } from './hsr.js';
 import { HSR_SHOP } from './hsr-shop.js';
 import { DEFAULT_SHOP } from './shop.js';
+import { TOUHOU_NAME, TOUHOU_SHOP, applyTouhouPatch, touhouDossierParser, touhouHudParser, touhouReplyParser } from './touhou.js';
 
 const SKY = {
   '--bc-bg': '#f3f9ff',
@@ -34,6 +35,35 @@ const DEFAULT_PROFILE = {
 };
 
 export const PROFILES = [
+  {
+    ...DEFAULT_PROFILE,
+    id: 'touhou',
+    label: 'Touhou Project',
+    match: c => hasName(c, TOUHOU_NAME),
+    shop: TOUHOU_SHOP,
+    playerFields: [
+      { key: 'arc', label: 'ไทม์ไลน์ / ภาค' },
+      { key: 'race', label: 'เผ่าพันธุ์' },
+      { key: 'title', label: 'ฉายา' },
+      { key: 'role', label: 'บทบาท' },
+      { key: 'faction', label: 'ฝ่าย' },
+      { key: 'ability', label: 'แนวพลัง' },
+      { key: 'weapon', label: 'อาวุธ / สื่อพลัง' },
+      { key: 'condition', label: 'สภาพผู้เล่น' },
+      { key: 'hp', label: 'พลังชีวิต' },
+      { key: 'stamina', label: 'ความอึด' },
+      { key: 'location', label: 'สถานที่' },
+      { key: 'incident', label: 'เหตุการณ์' },
+      { key: 'alert', label: 'ระดับเตือนภัย' },
+      { key: 'intensity', label: 'ความรุนแรงของเหตุการณ์' },
+    ],
+    userParsers: [touhouDossierParser],
+    parsers: [touhouReplyParser, touhouHudParser],
+    applyPatch: applyTouhouPatch,
+    uiToggles: [
+      { key: 'th-hud', label: 'Field HUD', selector: '#chat .mes_text div:has(> div > div > [role="meter"][aria-label="Incident intensity"])' },
+    ],
+  },
   {
     ...DEFAULT_PROFILE,
     id: 'hsr',

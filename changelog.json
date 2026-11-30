@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.1.2",
+    "changes": [
+      "เพิ่มบอท Touhou Project RPG",
+      "Regenerate และ Swipe ย้อนสถานะตามคำตอบ",
+      "HI3 และ Star Rail เพิ่มแอปฟีดและโพสต์"
+    ]
+  },
+  {
     "version": "2.1.0",
     "changes": [
       "Extension: เพิ่มการรองรับ Honkai Star: Rail เข้าสู่ระบบ",

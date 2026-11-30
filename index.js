@@ -1,8 +1,8 @@
 import { PROFILES, pickProfile, REQUIRED_NAME, HSR_NAME, hasName } from './profiles.js';
 import { computeState, parseBar, esc } from './core.js';
-import { avatarCandidates as bundledAvatarCandidates, findChar as findBundledChar, detectForm, fileUrl } from './avatars.js';
+import { avatarCandidates as bundledAvatarCandidates, findChar as findBundledChar, detectForm, fileUrl, touhouAvatarName } from './avatars.js';
 import {
-  keyOf, ensurePhone, threadOf, pushMsg, totalUnread, clock, cleanReply, cleanThought, aliasesFor,
+  keyOf, ensurePhone, threadOf, pushMsg, totalUnread, clock, storyMinutes, formatStoryMinutes, cleanReply, cleanThought, aliasesFor,
   sceneChecker, chatSig, buildPhonePrompt, buildThoughtPrompt, phoneContextBlock, latestThoughts, thoughtFor, thoughtsPrompt,
   ensureAuto, buildAutoPrompt, parseAuto, stripNoise,
 } from './phone.js';
@@ -10,6 +10,8 @@ import {
   eventsBlock, applyBar, giftBond, appointPrompt, parseAppts, apptKey, whenState, buildBoardPrompt, parseBoard,
 } from './features.js';
 import { readTurns, syncTurnTexts, turnPrompt } from './roleplay.js';
+import { readSocial, socialPlayerTurn, socialPrompt, socialView } from './social.js';
+import { captureReplyBranch, syncReplyBranch } from './reply-branches.js';
 import { premium, themeEntitled, setLicense, licenseRecords, licenseReason } from './edition.js';
 import { skinById, SKINS, fontHref, uiPalette } from './skins.js';
 import { themeRegex, themeVisibleCards } from './ui-theme.js';
@@ -26,6 +28,13 @@ import { HSR_SKINS, hsrSkinById } from './hsr-skins.js';
 import { HSR_TABS, hsrHome, hsrProfile, hsrJournal, hsrMap, hsrMissions, hsrSkillRow } from './hsr-ui.js';
 import { appIcon, launcher, mountLauncher } from './hsr-launcher.js';
 import { storyCards, lockCards } from './hsr-widgets.js';
+import {
+  TOUHOU_NAME, TOUHOU_SKINS, touhouSkinById, touhouHome, touhouGlyph, isTouhouDossier,
+  touhouContactKey, bondScore, touhouLessons, touhouPrompt,
+} from './touhou.js';
+import { touhouLocalBoard, touhouMissionDetails, touhouPendingMissions } from './touhou-missions.js';
+import { registerTouhouSkillCards } from './touhou-skills.js';
+import { collectTouhouRelationshipChanges, touhouRelationshipChangeHtml } from './touhou-relationships.js';
 
 const EXT_ID = 'bot_console';
 const TOP_KEY = 'bc_fab_top';
@@ -44,9 +53,17 @@ const TABS = [
   { id: 'appt', label: 'นัดหมาย', icon: 'fa-calendar-check' },
   { id: 'ui', label: 'UI', icon: 'fa-eye' },
   { id: 'settings', label: 'ตั้งค่า', icon: 'fa-gear' },
+  { id: 'social', label: 'ฟีด', icon: 'fa-bullhorn' },
 ];
 
+const TOUHOU_TABS = ['player', 'rel', 'phone', 'mission', 'shop', 'ui', 'settings']
+  .map(id => TABS.find(tab => tab.id === id))
+  .map(tab => tab.id === 'phone' ? { ...tab, label: 'แชท' } : tab);
+const isTouhou = () => cur?.profile.id === 'touhou';
+const appTabs = () => cur?.journey ? HSR_TABS : isTouhou() ? TOUHOU_TABS : TABS;
+
 let tab = 'home';
+let socialThread = '', socialDraft = '';
 let skinPreview = null;
 let hsrLocation = '';
 let settingsSection = 'account';
@@ -63,6 +80,10 @@ let regexBusy = false;
 let cur = null;
 let timer = null;
 let panel = null;
+let missionPopup = null;
+let relationPopup = null;
+let relationPopupTimer;
+const pendingRelationshipChanges = new Map();
 let fab = null;
 
 let lastMd = null;
@@ -90,7 +111,7 @@ let notifyCount = 0;
 let shopForm = null;
 let shopCategory = '';
 let autoBusy = false;
-let autoTimer = null;
+
 const sceneForce = new Map();
 
 const ctx = () => SillyTavern.getContext();
@@ -132,6 +153,8 @@ function getMeta() {
 
 function save() {
   const c = ctx();
+  const meta = c.chatMetadata?.[EXT_ID];
+  if (meta) captureReplyBranch(meta);
   try {
     if (c.saveMetadataDebounced) c.saveMetadataDebounced();
     else c.saveMetadata();
@@ -142,6 +165,8 @@ function save() {
 
 async function saveNow() {
   const c = ctx();
+  const meta = c.chatMetadata?.[EXT_ID];
+  if (meta) captureReplyBranch(meta);
   try {
     if (c.saveMetadata) await c.saveMetadata();
     else if (c.saveMetadataDebounced) c.saveMetadataDebounced();
@@ -156,15 +181,17 @@ const formOpen = () => editing !== null || skillForm !== null || relForm !== nul
 
 function visibilityState() {
   if (!hasChat()) return 'nochat';
-  if (REQUIRED_NAME && extSlot().showAll !== true && !hasName(ctx(), REQUIRED_NAME) && !hasName(ctx(), HSR_NAME)) return 'name';
+  if (REQUIRED_NAME && extSlot().showAll !== true && ![REQUIRED_NAME, HSR_NAME, TOUHOU_NAME].some(name => hasName(ctx(), name))) return 'name';
   return 'ok';
 }
 
 function resolveProfile() {
   if (visibilityState() !== 'ok') return null;
   const c = ctx();
+  const selected = pickProfile(c);
+  if (selected.id === 'touhou') return selected;
   const saved = c.chatMetadata?.[EXT_ID]?.profileId;
-  return PROFILES.find((p) => p.id === saved) || pickProfile(c);
+  return PROFILES.find((p) => p.id === saved && p.id !== 'touhou') || selected;
 }
 
 function showVisibilityStatus() {
@@ -174,7 +201,7 @@ function showVisibilityStatus() {
   el.className = `bcx-vis ${st === 'ok' ? 'ok' : 'bad'}`;
   el.textContent = st === 'ok' ? 'ตอนนี้ปุ่มคอนโซลแสดงอยู่ในแชทนี้'
     : st === 'nochat' ? 'ยังไม่ได้เปิดแชท จึงยังไม่แสดงปุ่มคอนโซล'
-      : `ปุ่มคอนโซลซ่อนอยู่ เพราะแชทนี้ไม่ได้เปิดบอท ${REQUIRED_NAME} หรือ ${HSR_NAME} (เปิดสวิตช์ด้านบนเพื่อแสดงในทุกแชท)`;
+      : `ปุ่มคอนโซลซ่อนอยู่ เพราะแชทนี้ไม่ได้เปิดบอท ${REQUIRED_NAME}, ${HSR_NAME} หรือ ${TOUHOU_NAME} (เปิดสวิตช์ด้านบนเพื่อแสดงในทุกแชท)`;
 }
 
 function updateVisibility() {
@@ -200,7 +227,7 @@ function seenForm(c, avatar) {
 }
 
 function computeConsoleState(profile, chat, meta, onReply) {
-  const source = profile.id === 'hsr'
+  const source = ['hsr', 'touhou'].includes(profile.id)
     ? { ...profile, defaults: { ...profile.defaults, rel: meta.customRel } }
     : profile;
   return computeState(source, chat, meta.manual, onReply);
@@ -217,44 +244,78 @@ function rebuild() {
   lastChatKey = chatKey;
   const changedChat = md !== lastMd;
   if (changedChat || changedView) {
+    if (missionPopup?.open) missionPopup.close();
+    clearTouhouRelationshipPopup();
+    pendingRelationshipChanges.clear();
+    boardBusy = false; boardErr = null;
     lastMd = md;
     epoch++;
     phoneName = null; phoneDraft = {}; phoneBusy = {}; phoneSel = null; phoneForm = false;
+    socialThread = ''; socialDraft = '';
     thoughtOpen = null; thoughtBusy = null; thoughtErr = null; sceneForce.clear();
-    shopForm = null; missionForm = null; apptForm = null; giftFor = null; clearTimeout(autoTimer); hideNotify();
+    shopForm = null; missionForm = null; apptForm = null; giftFor = null; hideNotify();
   }
-  const wasHsr = cur?.profile.id === 'hsr';
+  const previous = cur?.profile.id;
+  const previousRelations = previous === "touhou" && !changedChat && !changedView ? cur.state.rel || {} : null;
   const profile = resolveProfile();
-  if ((wasHsr || profile?.id === 'hsr') && (changedView || wasHsr !== (profile?.id === 'hsr'))) {
+  if (previous === 'touhou' && profile?.id !== 'touhou') {
+    clearTouhouRelationshipPopup();
+    pendingRelationshipChanges.clear();
+  }
+  if ([previous, profile?.id].some(id => id === 'hsr' || id === 'touhou') &&
+      (changedView || previous !== profile?.id)) {
     skinPreview = null;
     tab = 'home'; hsrLocation = ''; editing = null; imgMenu = null; urlFor = null; skillForm = null; relForm = null;
   }
   if (!profile) {
+    clearTouhouRelationshipPopup();
+    pendingRelationshipChanges.clear();
     cur = null;
     applyUi();
     applyBlock();
     applyPhoneCtx();
     updateBadges();
     updateVisibility();
+    syncTouhouMissionPopup();
     return;
   }
-  const meta = getMeta();
-  const chat = c.chat || [];
+  let meta = getMeta();
+  const chat = storyChat(c);
+  const branch = ['hi3', 'hsr', 'touhou'].includes(profile.id)
+    ? syncReplyBranch(meta, chat, c.chat || []) : {};
+  if (branch.rewound) {
+    epoch++;
+    phoneName = null; phoneDraft = {}; phoneBusy = {}; phoneSel = null; phoneForm = false;
+    socialThread = ''; socialDraft = ''; relForm = null; missionForm = null; imgMenu = null; giftFor = null;
+    thoughtOpen = null; thoughtBusy = null; thoughtErr = null; sceneForce.clear();
+    boardBusy = false; boardErr = null;
+    hideNotify();
+    clearTouhouRelationshipPopup();
+    pendingRelationshipChanges.clear();
+    if (missionPopup?.open) missionPopup.close();
+  }
+  meta = getMeta();
   const hsr = profile.id === 'hsr';
   const listingLocations = [];
-  const onReply = hsr ? (message, turn) => {
-    const offers = hsrPhoneOffers(message.mes || '');
-    if (offers) listingLocations.push([turn.player?.location, offers]);
-  } : profile.id === 'hi3' ? (message, turn) => {
-    if (message.mes?.includes('BCSHOP')) listingLocations.push([message, turn.player?.location]);
-  } : undefined;
+  const replyStamps = new Map();
+  const onReply = (message, turn) => {
+    replyStamps.set(message, storyStamp(turn.player || {}));
+    if (hsr) {
+      const offers = hsrPhoneOffers(message.mes || '');
+      if (offers) listingLocations.push([turn.player?.location, offers]);
+    } else if (profile.id === 'hi3' && message.mes?.includes('BCSHOP')) {
+      listingLocations.push([message, turn.player?.location]);
+    }
+  };
   const state = computeConsoleState(profile, chat, meta, onReply);
   cur = { profile, state, stock: hsr ? hsrStoryStock(listingLocations) : storyStock(listingLocations) };
   if (hsr) cur.journey = readJourney(chat);
   mergeCustomRel(cur.state, meta);
   mergeCustomMission(cur.state, meta);
+  if (isTouhou() && previousRelations && !branch.rewound) collectTouhouRelationshipChanges(previousRelations, cur.state.rel, pendingRelationshipChanges);
   awardActivity();
-  cur.bag = readTurns(chat, meta.shop, shopCatalog(profile, meta.shop));
+  cur.bag = readTurns(chat, meta.shop, shopCatalog(profile, meta.shop), { replyStamps });
+  cur.feed = readSocial(chat, replyStamps);
   if (giftFor && !(cur.bag.inv[giftFor] > 0)) giftFor = null;
   const contacts = [...Object.values(meta.phone.threads).map(th => th.name), ...Object.keys(cur.state.rel || {})];
   const changed = syncTurnTexts(meta.phone, cur.bag.messages, {
@@ -262,10 +323,10 @@ function rebuild() {
     visible: phoneVisible,
     stamp: storyStamp(),
     incoming: (name, event) => {
-      if (!changedChat && !open && event.at === chat.length) showNotify(name, event.text);
+      if (!changedChat && !branch.rewound && !open && event.at === chat.length) showNotify(name, event.text);
     },
   });
-  if (changed) save();
+  if (changed || branch.dirty) save();
   try { rememberForms(); } catch (e) { console.warn('[Bot Console] form memory failed', e); }
   try { pruneEvents(); cur.appts = collectAppts(); checkAppts(); } catch (e) { console.warn('[Bot Console] appointments failed', e); }
   applyUi();
@@ -273,14 +334,23 @@ function rebuild() {
   applyPhoneCtx();
   updateBadges();
   updateVisibility();
+  syncTouhouMissionPopup();
+  showTouhouRelationshipChanges();
 }
 
 function mergeCustomMission(state, meta) {
   const ms = state.mission || (state.mission = {});
+  if (isTouhou()) {
+    for (const id of Object.keys(ms)) {
+      if (id.startsWith('u-') && !Object.hasOwn(meta.mCustom, id)) delete ms[id];
+    }
+  }
   for (const [id, c] of Object.entries(meta.mCustom || {})) {
     ms[id] = {
       title: c.title, rank: c.rank, objective: c.objective, reward: c.reward, log: c.log, giver: c.giver,
+      ...(isTouhou() && c.location ? { location: c.location } : {}),
       status: c.status || '', progress: Number(c.max) > 0 ? `${Number(c.cur) || 0}/${Number(c.max)}` : '',
+      ...(isTouhou() ? ms[id] : {}),
       custom: true,
     };
   }
@@ -289,7 +359,8 @@ function mergeCustomMission(state, meta) {
 function mergeCustomRel(state, meta) {
   const rel = state.rel || (state.rel = {});
   for (const [name, base] of Object.entries(meta.customRel || {})) {
-    const hit = Object.keys(rel).find((k) => k.trim().toLowerCase() === name.trim().toLowerCase());
+    const normalize = isTouhou() ? touhouContactKey : keyOf;
+    const hit = Object.keys(rel).find(k => normalize(k) === normalize(name));
     if (hit) rel[hit] = { ...base, ...rel[hit], custom: true, ckey: name };
     else rel[name] = { ...base, custom: true, ckey: name };
   }
@@ -354,9 +425,14 @@ function getPersonaAvatarUrl() {
   return '';
 }
 
-const avatarPack = () => cur?.profile.id === 'hsr' ? 'hsr' : 'hi3';
+const avatarPack = () => cur?.profile.id === 'hsr' ? 'hsr' : isTouhou() ? 'th-project' : 'hi3';
 const findChar = (name) => findBundledChar(name, avatarPack());
-const avatarCandidates = (name, avatar) => bundledAvatarCandidates(name, avatar, avatarPack());
+const avatarCandidates = (name, avatar) => {
+  if (!isTouhou()) return bundledAvatarCandidates(name, avatar, avatarPack());
+  const portraitName = touhouAvatarName(touhouContactKey(name));
+  const bundled = portraitName ? fileUrl(portraitName + '.jpg', 'th-project') : '';
+  return [bundled, ...bundledAvatarCandidates('', avatar, 'th-project')].filter(Boolean);
+};
 
 function formFor(name, r) {
   const c = findChar(name);
@@ -395,14 +471,15 @@ function userName() {
 
 function relOf(name) {
   const rel = cur?.state?.rel || {};
-  const hit = Object.keys(rel).find((k) => keyOf(k) === keyOf(name));
+  const normalize = isTouhou() ? touhouContactKey : keyOf;
+  const id = normalize(name);
+  const hit = Object.keys(rel).find(key => normalize(key) === id);
   return hit ? rel[hit] : null;
 }
 
-function portraitCands(name, r) {
+function portraitCands(name, r, fs = formFor(name, r)) {
   const mine = relImgFor(name);
   if (mine) return [mine];
-  const fs = formFor(name, r);
   return fs ? [fileUrl(fs.form.file), ...avatarCandidates(name, '')] : avatarCandidates(name, characterAvatar(name, r));
 }
 
@@ -416,9 +493,9 @@ function avatarCircle(name, r, cls = '') {
   return `<span class="bcp-av ${cls}">${esc(firstChar(name).toUpperCase())}${img}</span>`;
 }
 
-function storyStamp() {
-  const p = cur?.state?.player || {};
-  return { sd: String(p.date ?? ''), st: String(p.time ?? '') };
+function storyStamp(player = cur?.state?.player || {}) {
+  const minutes = storyMinutes(player.time);
+  return { sd: String(player.date ?? ''), st: minutes === null ? '' : formatStoryMinutes(minutes) };
 }
 
 function hereStatus(name) {
@@ -426,6 +503,9 @@ function hereStatus(name) {
   const key = keyOf(name);
   if (sceneForce.get(key) === chatSig(c.chat)) return { here: true, via: 'force' };
   if (!cur) return { here: false, via: 'none' };
+  if (isTouhou() && cur.state.touhouPresent) {
+    return { here: cur.state.touhouPresent.some(n => touhouContactKey(n) === touhouContactKey(name)), via: 'hud' };
+  }
   if (thoughtOf(name)) return { here: true, via: 'thought' };
   if (!cur.scene) cur.scene = sceneChecker(cur.state.player, c.chat || []);
   return cur.scene(aliasesFor(name, findChar(name)?.mentions));
@@ -433,7 +513,7 @@ function hereStatus(name) {
 
 function thoughtOf(name) {
   if (!cur) return '';
-  if (cur.bct === undefined) cur.bct = latestThoughts(ctx().chat);
+  if (cur.bct === undefined) cur.bct = latestThoughts(storyChat());
   return cur.bct ? thoughtFor(cur.bct.map, name, findChar(name)?.mentions) : '';
 }
 
@@ -458,8 +538,7 @@ function addEvent(text) {
 
 function pruneEvents() {
   const m = getMeta();
-  const chat = ctx().chat || [];
-  const keep = m.events.filter((e) => !chat.slice(e.at).some((x) => x && !x.is_user && !x.is_system));
+  const keep = m.events.filter((e) => !storyChat().slice(e.at).some((x) => x && !x.is_user && !x.is_system));
   if (keep.length !== m.events.length) { m.events = keep; save(); }
 }
 
@@ -496,9 +575,8 @@ function applyShopCtx(off = false) {
   if (cur && !off) {
     const sh = getMeta()?.shop;
     if (sh) {
-      const chat = c.chat || [];
-      const input = replacedReply && chat.at(-1) === replacedReply ? chat.slice(0, -1) : chat;
-      const bag = input !== chat || input.at(-1)?.extra?.bcBagTurn
+      const input = storyChat(c);
+      const bag = input.at(-1)?.extra?.bcBagTurn
         ? readTurns(input, sh, shopCatalog(cur.profile, sh), { beforeReply: true }) : cur.bag;
       text = shopContextBlock({ balance: balanceOf(), currency: shopCfg().currency, ...bag, user: userName(), stock: shopShelf(sh).items, storyShop: cur.profile.id === 'hi3' });
     }
@@ -546,7 +624,7 @@ function applyMemoryCtx(off = false) {
   if (typeof c.setExtensionPrompt !== 'function') return;
   let text = '';
   if (cur && !off && memOn() && memMod) {
-    const chat = c.chat || [];
+    const chat = storyChat(c);
     const last = String(chat[chat.length - 1]?.mes || '');
     const sig = `${chat.length}|${last.length}|${last.slice(-80)}`;
     if (sig !== memSig) {
@@ -566,33 +644,53 @@ function applyMemoryCtx(off = false) {
 }
 
 let generationType = '';
-let replacedReply = null;
+let pendingReply = null;
+let ambientPost = false;
+
+function storyChat(c = ctx()) {
+  const chat = c.chat || [];
+  return pendingReply && pendingReply.metadata === c.chatMetadata ? chat.slice(0, pendingReply.index) : chat;
+}
 let quietTasks = 0;
 
 function applyTurnPrompt(off) {
   const c = ctx();
   const enabled = cur && !off && !['quiet', 'impersonate'].includes(generationType);
-  const chat = c.chat || [];
-  const latest = replacedReply && chat.at(-1) === replacedReply ? chat.at(-2) : chat.at(-1);
+  const chat = storyChat(c);
+  const latest = chat.findLast(message => message && !message.is_system);
   const playerText = latest?.is_user && !latest.is_system ? latest.mes : '';
-  c.setExtensionPrompt?.(EXT_ID + '_turn', enabled ? turnPrompt(userName(), playerText) : '',
+  const extra = [];
+  if (enabled && socialEnabled()) {
+    extra.push(socialPrompt(readSocial(chat), ambientPost));
+    const phone = getMeta()?.phone?.auto;
+    if (phone?.on) {
+      const interval = Math.max(1, Number(phone.every) || 3);
+      const replies = chat.slice(Math.min(phone.lastLen || 0, chat.length)).filter(m => m && !m.is_user && !m.is_system).length;
+      if ((replies + 1) % interval === 0) {
+        extra.push('If appropriate in this scene, a known character may send up to one brief private text. Write it in this same reply and log it once as an incoming BCTURN text. Skip if it would interrupt the scene or no suitable character is known.');
+      }
+    }
+  }
+  const prompt = enabled ? [turnPrompt(userName(), playerText), ...extra].join('\n\n') : '';
+  c.setExtensionPrompt?.(EXT_ID + '_turn', prompt,
     c.extension_prompt_types?.IN_CHAT ?? 1, 0, false, c.extension_prompt_roles?.SYSTEM ?? 0);
 }
 
 function applyJourneyPrompt(off = false) {
   const c = ctx();
-  const chat = c.chat || [];
+  const chat = storyChat(c);
   const enabled = cur?.journey && !off && !['quiet', 'impersonate'].includes(generationType);
-  let journey = cur?.journey;
-  let state = cur?.state;
-  if (enabled && replacedReply && chat.at(-1) === replacedReply) {
-    const previous = chat.slice(0, -1);
-    const meta = getMeta();
-    journey = readJourney(previous);
-    state = computeConsoleState(cur.profile, previous, meta);
-    mergeCustomRel(state, meta);
-  }
-  c.setExtensionPrompt?.(EXT_ID + '_hsr_journey', enabled ? journeyPrompt(journey, state.rel, readTrailblazer(chat)) : '',
+  c.setExtensionPrompt?.(EXT_ID + '_hsr_journey', enabled ? journeyPrompt(cur.journey, cur.state.rel, readTrailblazer(chat)) : '',
+    c.extension_prompt_types?.IN_CHAT ?? 1, 1, false, c.extension_prompt_roles?.SYSTEM ?? 0);
+}
+
+function applyTouhouPrompt(off = false) {
+  const c = ctx();
+  const enabled = isTouhou() && !off && !['quiet', 'impersonate'].includes(generationType);
+  const state = cur?.state;
+  const meta = enabled ? getMeta() : null;
+  const text = enabled ? touhouPrompt(meta.touhouLessons, state.rel, state.mission, state.touhouMissionOffers, meta.touhouMissionChoices) : '';
+  c.setExtensionPrompt?.(EXT_ID + '_touhou', text,
     c.extension_prompt_types?.IN_CHAT ?? 1, 1, false, c.extension_prompt_roles?.SYSTEM ?? 0);
 }
 
@@ -600,6 +698,7 @@ function applyPhoneCtx(off = false) {
   off ||= quietTasks > 0;
   applyTurnPrompt(off);
   applyJourneyPrompt(off);
+  applyTouhouPrompt(off);
   applyMemoryCtx(off);
   applyThoughtPrompt(off);
   applyShopCtx(off);
@@ -629,6 +728,7 @@ async function withoutPhoneCtx(fn) {
     return await fn();
   } finally {
     quietTasks--;
+    if (!quietTasks && generationType === "quiet") generationType = "";
     applyPhoneCtx();
   }
 }
@@ -988,7 +1088,7 @@ async function autoText(manual = false) {
   if (!meta || !cur || autoBusy) return;
   if (mainBusy() || Object.values(phoneBusy).some(Boolean)) { if (manual) toast('warning', 'รอให้บอทตอบจบก่อน'); return; }
   const cands = autoCands();
-  if (!cands.length) { if (manual) toast('info', 'ยังไม่มีตัวละครในรายชื่อ ให้บอทส่งแท็ก HI_Char หรือเพิ่มเอง'); return; }
+  if (!cands.length) { if (manual) toast('info', isTouhou() ? 'เพิ่มรายชื่อในแอปแชทหรือความสัมพันธ์ก่อน' : 'ยังไม่มีตัวละครในรายชื่อ ให้บอทส่งแท็ก HI_Char หรือเพิ่มเอง'); return; }
   const md = ctx().chatMetadata;
   const ep = epoch;
   const user = userName();
@@ -1028,29 +1128,6 @@ async function autoText(manual = false) {
   }
 }
 
-function maybeAuto() {
-  clearTimeout(autoTimer);
-  autoTimer = setTimeout(() => {
-    try {
-      if (!cur || autoBusy) return;
-      const meta = getMeta();
-      const a = ensureAuto(meta.phone, (ctx().chat || []).length);
-      const chat = ctx().chat || [];
-      if (a.lastLen > chat.length) { a.lastLen = chat.length; save(); return; }
-      if (!a.on || isGenerating()) return;
-      const last = chat[chat.length - 1];
-      if (!last || last.is_user || last.is_system) return;
-      const fresh = chat.slice(a.lastLen).filter((m) => m && !m.is_user && !m.is_system).length;
-      if (fresh < a.every) return;
-      a.lastLen = chat.length;
-      save();
-      if (![...cur.bag.messages.values()].some(m => m.at === chat.length)) autoText(false);
-    } catch (e) {
-      console.warn('[Bot Console] auto check failed', e);
-    }
-  }, 1500);
-}
-
 function syncAutoUi() {
   const b = panel?.querySelector('[data-act="autoNow"]');
   if (!b) return;
@@ -1063,6 +1140,7 @@ function shopShelf(shop) {
   const items = shopCatalog(cur.profile, shop);
   const location = cur.state.player?.location;
   if (cur.journey) return hsrLocalShop(items, location);
+  if (isTouhou()) return { name: 'ร้านเสบียงเกนโซเคียว', items };
   return cur.profile.id === 'hi3' ? localShop(items, location) : { name: '', items };
 }
 const shopCfg = () => cur?.profile?.shop || DEFAULT_SHOP;
@@ -1079,7 +1157,7 @@ function setPlayer(meta, key, val) {
 const setMoney = (meta, n) => setPlayer(meta, 'money', n);
 
 function setBond(meta, relKey, r, value, delta) {
-  if (cur.journey) {
+  if (cur.journey || isTouhou()) {
     meta.manual.push({ at: ctx().chat.length, patch: { rel: { [relKey]: { bond: value, delta } } } });
     return;
   }
@@ -1160,13 +1238,13 @@ function giveItem(id, who) {
   adjustBag(meta, item, -1);
   setBond(meta, relKey, r, next, next - bond);
   const here = hereStatus(relKey).here;
-  if (here) addEvent(`${userName()} gave "${item.name}" to ${relKey} (their bond with ${userName()} rose by ${next - bond}).`);
+  if (here || isTouhou()) addEvent(`${userName()} gave "${item.name}" to ${relKey} (their bond with ${userName()} rose by ${next - bond}).`);
   giftFor = null;
   rebuild();
   render();
   saveNow();
   toast('success', `มอบ ${item.name} ให้ ${relKey} แล้ว (Bond +${next - bond})`);
-  if (!here) requestReply(relKey, 'gift', item.name);
+  if (!here && !isTouhou()) requestReply(relKey, 'gift', item.name);
 }
 
 function bagButton() {
@@ -1636,7 +1714,10 @@ function skillList() {
   const bot = (Array.isArray(raw) ? raw : String(raw ?? '').split(/[|\n;]+/)).map((x) => String(x).trim()).filter(Boolean);
   const seen = new Set(out.map((s) => String(s.n).trim().toLowerCase()));
   const story = cur?.journey ? Object.values(cur.state.hsrPlayerSkills || {}).filter(skill => typeof skill?.n === 'string') : [];
-  for (const skill of [...story, ...bot.map(n => ({ n }))]) {
+  const drills = isTouhou() ? Object.values(meta?.touhouLessons || {}).map(lesson => ({
+    n: lesson.name, d: lesson.desc + ' · ผู้สอน ' + lesson.teacher, learned: true,
+  })) : [];
+  for (const skill of [...drills, ...story, ...bot.map(n => ({ n }))]) {
     const k = skill.n.toLowerCase();
     if (!seen.has(k)) { seen.add(k); out.push({ ...skill, d: skill.d || skill.type || '', own: false }); }
   }
@@ -1700,7 +1781,7 @@ function viewSkills() {
         s.own
           ? `<button class="bc-ico" data-act="skillEdit" data-i="${s.i}" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
              <button class="bc-ico" data-act="skillDel" data-i="${s.i}" title="ลบ"><i class="fa-solid fa-trash"></i></button>`
-          : '<span class="bc-chip">จากบอท</span>'
+          : s.learned ? '<span class="bc-chip">Danmaku</span>' : '<span class="bc-chip">จากบอท</span>'
       }</div>`,
     )
     .join('');
@@ -1710,6 +1791,16 @@ function viewSkills() {
 
   return `<div class="bc-sec"><span>สกิลที่ครอบครอง</span><em class="bc-count">${skills.length}</em><i class="bc-fill"></i>
       <button class="bc-btn sm" data-act="skillNew"><i class="fa-solid fa-plus"></i>เพิ่ม</button></div>${skillBody}`;
+}
+
+function danmakuLessonRows(name, bond) {
+  const learned = getMeta().touhouLessons || {};
+  return `<div class="th-lessons">${touhouLessons(name).map(lesson => {
+    const done = Object.hasOwn(learned, lesson.id);
+    return `<div class="th-lesson"><div><b>${esc(lesson.name)}</b><p>${esc(lesson.desc)} · Bond ${lesson.required}/100</p></div>
+      ${done ? '<span class="bc-chip here">เรียนแล้ว</span>' : `<button type="button" class="bc-btn sm" data-act="learnDanmaku"
+        data-name="${esc(name)}" data-id="${esc(lesson.id)}"${bond < lesson.required ? ' disabled' : ''}>เรียน Danmaku</button>`}</div>`;
+  }).join('')}</div>`;
 }
 
 function viewRel() {
@@ -1726,11 +1817,13 @@ function viewRel() {
           <div class="bc-btns"><button class="bc-btn" data-primary data-act="relCreate">เพิ่มตัวละคร</button>
           <button class="bc-btn ghost" data-act="cancelForm">ยกเลิก</button></div></div>`
       : '';
-  if (!list.length) return head + newForm + empty(cur.journey
+  if (!list.length) return head + newForm + empty(cur.journey || isTouhou()
     ? 'ความสัมพันธ์จะปรากฏเมื่อมีการบันทึกในเรื่อง หรือกด “เพิ่ม” เพื่อใส่เอง'
     : 'ยังไม่มีตัวละคร<br>กด “เพิ่ม” หรือให้บอทส่งแท็ก <code>HI_Char</code>');
 
-  const hint = '<div class="bc-dim bc-hint">แตะที่การ์ดตัวละครเพื่อดูความคิดในใจ (ต้องอยู่ในฉากปัจจุบัน)</div>';
+  const hint = isTouhou()
+    ? '<div class="bc-dim bc-hint">เพิ่ม Bond ผ่านฉากโรลเพลย์หรือของขวัญ เพื่อปลดล็อกบทฝึก Danmaku</div>'
+    : '<div class="bc-dim bc-hint">แตะที่การ์ดตัวละครเพื่อดูความคิดในใจ (ต้องอยู่ในฉากปัจจุบัน)</div>';
   const cards = list
     .map(([name, r]) => {
       const max = Number(r?.max) || defMax;
@@ -1740,7 +1833,7 @@ function viewRel() {
       const dTxt = delta ? `<b class="${delta > 0 ? 'bc-up' : 'bc-down'}">${delta > 0 ? '+' : ''}${delta}</b>` : '';
       const mine = relImgFor(name);
       const fs = formFor(name, r);
-      const cands = mine ? [mine] : fs ? [fileUrl(fs.form.file), ...avatarCandidates(name, '')] : avatarCandidates(name, characterAvatar(name, r));
+      const cands = portraitCands(name, r, fs);
       const letter = esc(firstChar(name).toUpperCase());
       const chips = [...new Set([r?.type, r?.stage, r?.tag].map((x) => String(x ?? '').trim()).filter(Boolean))]
         .map((x) => `<span class="bc-chip">${esc(x)}</span>`)
@@ -1775,7 +1868,7 @@ function viewRel() {
         <div class="bc-tags">${sceneChip}${chips}</div>
         <div class="bc-bondline"><i class="fa-solid fa-heart"></i><span class="bc-num">${bond}<small>/${max}</small></span>${dTxt}
           ${cur.journey && Number.isFinite(r?.trust) ? `<span class="bc-dim">ความไว้ใจ ${r.trust}/100</span>` : ''}</div>
-        <div class="bc-bar seg"><i style="width:${pct}%"></i></div></div></div>${edit}${imgMenuHtml(key, strip)}${thoughtOpen === name ? thoughtHtml(name) : ''}</div>`;
+        <div class="bc-bar seg"><i style="width:${pct}%"></i></div></div></div>${edit}${imgMenuHtml(key, strip)}${isTouhou() ? danmakuLessonRows(name, bondScore(bond)) : ''}${thoughtOpen === name ? thoughtHtml(name) : ''}</div>`;
     })
     .join('');
   return head + hint + newForm + cards;
@@ -1793,7 +1886,7 @@ function missionFormHtml(id) {
     <input class="bc-input" data-f="rank" placeholder="ระดับ (ไม่ใส่ก็ได้) เช่น S, B, เควสหลัก" value="${esc(c?.rank || '')}">
     <input class="bc-input" data-f="objective" placeholder="เป้าหมาย / รายละเอียด" value="${esc(c?.objective || '')}">
     <input class="bc-input" data-f="max" type="number" inputmode="numeric" min="0" placeholder="ต้องทำกี่ครั้ง (ไม่ใส่ = ไม่มีแถบความคืบหน้า)" value="${c?.max ? esc(c.max) : ''}">
-    <input class="bc-input" data-f="reward" placeholder="รางวัล เช่น 300 Coin" value="${esc(c?.reward || '')}">
+    <input class="bc-input" data-f="reward" placeholder="รางวัล เช่น 300 ${esc(shopCfg().currency?.name || 'Coin')}" value="${esc(c?.reward || '')}">
     <div class="bc-btns"><button class="bc-btn" data-primary data-act="mSave" data-id="${c ? esc(id) : ''}">${c ? 'บันทึก' : 'เพิ่มภารกิจ'}</button>
     <button class="bc-btn ghost" data-act="cancelForm">ยกเลิก</button></div></div>`;
 }
@@ -1882,6 +1975,19 @@ function missionCard(id, m) {
 async function genBoard() {
   const meta = getMeta();
   if (!meta || !cur || boardBusy) return;
+  if (isTouhou()) {
+    const titles = [
+      ...Object.values(cur.state.mission || {}), ...Object.values(cur.state.touhouMissionOffers || {}), ...meta.board.offers,
+    ].map(offer => offer.title);
+    const offers = touhouLocalBoard(cur.state.player, [...titles, ...meta.board.declined]);
+    const deferred = meta.board.offers.filter(offer => offer.deferred);
+    meta.board.offers = [...deferred, ...offers.map(offer => ({ ...offer, id: newItemId() }))];
+    boardErr = offers.length ? null : 'ยังไม่มีภารกิจใหม่สำหรับพื้นที่นี้';
+    saveNow();
+    if (open && tab === 'mission' && !formOpen()) render();
+    syncTouhouMissionPopup();
+    return;
+  }
   if (mainBusy()) { toast('warning', 'รอให้บอทตอบจบก่อน'); return; }
   const md = ctx().chatMetadata;
   const ep = epoch;
@@ -1901,7 +2007,7 @@ async function genBoard() {
     if (ctx().chatMetadata !== md || ep !== epoch) return;
     const offers = parseBoard(raw);
     if (!offers.length) throw new Error('โมเดลตอบกลับมาในรูปแบบที่อ่านไม่ได้ ลองอีกครั้ง');
-    meta.board.offers = offers.map((o) => ({ ...o, id: newItemId() }));
+    meta.board.offers = offers.map(offer => ({ ...offer, id: newItemId() }));
     saveNow();
   } catch (e) {
     console.warn('[Bot Console] board failed', e);
@@ -1920,8 +2026,8 @@ function offerCard(o) {
     <div class="bc-tags">${o.rank ? `<span class="bc-chip">${esc(o.rank)}</span>` : ''}${o.giver ? `<span class="bc-chip">จาก ${esc(o.giver)}</span>` : ''}${o.steps ? `<span class="bc-chip">${o.steps} ขั้น</span>` : ''}</div>
     ${o.objective ? `<div class="bc-mobj">${esc(o.objective)}</div>` : ''}
     ${o.reward ? `<div class="bc-reward"><i class="fa-solid ${esc(shopCfg().currency?.icon || 'fa-coins')}"></i><span>${fmtMoney(o.reward)} ${esc(cu)}</span></div>` : ''}
-    <div class="bc-btns bc-macts"><button class="bc-btn sm" data-act="bAccept" data-id="${esc(o.id)}"><i class="fa-solid fa-check"></i>รับภารกิจ</button>
-    <button class="bc-btn sm ghost" data-act="bDecline" data-id="${esc(o.id)}"><i class="fa-solid fa-xmark"></i>ปฏิเสธ</button></div></div>`;
+    <div class="bc-btns bc-macts">${isTouhou() ? `<button class="bc-btn sm" data-act="bReview" data-id="${esc(o.id)}"><i class="fa-solid fa-scroll"></i>พิจารณาข้อเสนอ</button>` : `<button class="bc-btn sm" data-act="bAccept" data-id="${esc(o.id)}"><i class="fa-solid fa-check"></i>รับภารกิจ</button>
+    <button class="bc-btn sm ghost" data-act="bDecline" data-id="${esc(o.id)}"><i class="fa-solid fa-xmark"></i>ปฏิเสธ</button>`}</div></div>`;
 }
 
 function boardHtml() {
@@ -1934,6 +2040,165 @@ function boardHtml() {
   return `<div class="bc-sec"><span>กระดานภารกิจ</span><em class="bc-count">${offers.length}</em><i class="bc-fill"></i>${btn}</div>${busy}${err}${offers.map(offerCard).join('')}`;
 }
 
+function touhouPendingOffers() {
+  if (!isTouhou()) return [];
+  return touhouPendingMissions(cur.state, getMeta()?.touhouMissionChoices);
+}
+
+function syncTouhouMissionPopup() {
+  if (!missionPopup) return;
+  const meta = isTouhou() ? getMeta() : null;
+  const story = touhouPendingOffers();
+  const board = meta?.board.offers || [];
+  const { offer: id, source } = missionPopup.dataset;
+  const current = source === 'board' ? board.some(item => item.id === id) : story.some(([key]) => key === id);
+  if (missionPopup.open && !current) missionPopup.close();
+  if (missionPopup.open || generationType || isGenerating() || quietTasks || document.hidden) return;
+  const newBoard = board.find(offer => !offer.deferred);
+  if (newBoard) {
+    openTouhouMissionOffer(newBoard.id, newBoard, 'board');
+    return;
+  }
+  const next = story.find(([key]) => !meta?.touhouMissionChoices?.[key]);
+  if (next) openTouhouMissionOffer(...next);
+}
+
+function openTouhouMissionOffer(id, offer, source = 'story') {
+  missionPopup.dataset.offer = id;
+  missionPopup.dataset.source = source;
+  missionPopup.dataset.skin = activeSkin();
+  missionPopup.querySelector('.th-mission-source').textContent = source === 'board' ? 'กระดานภารกิจ' : 'ภารกิจในเนื้อเรื่อง';
+  missionPopup.querySelector('.th-popup-seal').innerHTML = touhouGlyph(activeSkin());
+  missionPopup.querySelector('#th-mission-title').textContent = offer.title;
+  missionPopup.querySelector('.th-mission-body').innerHTML = touhouMissionDetails(source === 'board'
+    ? { ...offer, reward: offer.reward ? `${fmtMoney(offer.reward)} Mon` : '' }
+    : offer);
+  if (!missionPopup.open) missionPopup.showModal();
+}
+
+function decideBoardOffer(offer, choice) {
+  const meta = getMeta();
+  if (!meta || !offer) return;
+  if (choice === 'later') {
+    offer.deferred = true;
+  } else {
+    if (choice === 'accept') {
+      const currency = shopCfg().currency?.name || 'Coin';
+      meta.mCustom[`u-${newItemId().slice(2)}`] = {
+        title: offer.title, rank: offer.rank, objective: offer.objective, giver: offer.giver, status: '', cur: 0,
+        max: offer.steps || 0, reward: offer.reward ? `${offer.reward} ${currency}` : '',
+        ...(isTouhou() && offer.location ? { location: offer.location } : {}),
+      };
+      addEvent(`${userName()} accepted a new mission: "${offer.title}"${offer.objective ? ` - ${offer.objective}` : ''}${offer.giver ? ` (asked by ${offer.giver})` : ''}.`);
+      toast('success', `รับภารกิจ “${offer.title}” แล้ว`);
+    } else {
+      meta.board.declined.push(offer.title);
+      if (meta.board.declined.length > 30) meta.board.declined.shift();
+    }
+    meta.board.offers = meta.board.offers.filter(item => item.id !== offer.id);
+  }
+  if (isTouhou() || choice === 'accept') rebuild();
+  if (open) render();
+  saveNow();
+}
+
+function decideTouhouMission(choice) {
+  const { offer: id, source } = missionPopup.dataset;
+  missionPopup.close();
+  if (ctx().chatMetadata !== lastMd || resolveProfile()?.id !== 'touhou') return;
+  const meta = getMeta();
+  if (source === 'board') {
+    decideBoardOffer(meta.board.offers.find(offer => offer.id === id), choice);
+    return;
+  }
+  const offer = touhouPendingOffers().find(([key]) => key === id)?.[1];
+  if (!offer) return;
+  if (choice === 'accept') {
+    meta.manual.push({ at: ctx().chat.length, patch: { mission: { [id]: { ...offer, status: 'active' } } } });
+  }
+  (meta.touhouMissionChoices ||= {})[id] = choice === 'accept' ? 'accepted' : choice;
+  rebuild();
+  if (open && tab === 'mission') render();
+  saveNow();
+  if (choice === 'accept') toast('success', `รับภารกิจ “${offer.title}” แล้ว`);
+}
+
+function mountTouhouMissionPopup() {
+  missionPopup = document.createElement('dialog');
+  missionPopup.className = 'th-mission-popup';
+  missionPopup.setAttribute('aria-labelledby', 'th-mission-title');
+  missionPopup.innerHTML = `
+    <header>
+      <div class="th-popup-seal" aria-hidden="true"></div>
+      <div><span class="th-mission-source"></span><h2 id="th-mission-title"></h2></div>
+    </header>
+    <div class="th-mission-body"></div>
+    <footer>
+      <button type="button" data-th-decision="accept"><i class="fa-solid fa-check" aria-hidden="true"></i>ยอมรับ</button>
+      <button type="button" data-th-decision="declined"><i class="fa-solid fa-xmark" aria-hidden="true"></i>ปฏิเสธ</button>
+      <button type="button" data-th-decision="later" autofocus><i class="fa-solid fa-bookmark" aria-hidden="true"></i>คิดดูก่อน</button>
+    </footer>`;
+  missionPopup.addEventListener('click', event => {
+    const button = event.target.closest('[data-th-decision]');
+    if (button) decideTouhouMission(button.dataset.thDecision);
+  });
+  missionPopup.addEventListener('cancel', event => {
+    event.preventDefault();
+    decideTouhouMission('later');
+  });
+  document.body.appendChild(missionPopup);
+  document.addEventListener('visibilitychange', () => {
+    syncTouhouMissionPopup();
+    showTouhouRelationshipChanges();
+  });
+}
+
+
+function clearTouhouRelationshipPopup() {
+  clearTimeout(relationPopupTimer);
+  if (relationPopup) relationPopup.hidden = true;
+}
+
+function showTouhouRelationshipChanges() {
+  if (!relationPopup || !isTouhou() || !pendingRelationshipChanges.size || missionPopup?.open ||
+      generationType || isGenerating() || quietTasks || document.hidden) return;
+  relationPopup.dataset.skin = activeSkin();
+  relationPopup.hidden = false;
+  relationPopup.querySelector('.th-relation-status').innerHTML = [...pendingRelationshipChanges.values()]
+    .map(change => touhouRelationshipChangeHtml(change, avatarCircle(change.name, relOf(change.name)))).join('');
+  pendingRelationshipChanges.clear();
+  clearTimeout(relationPopupTimer);
+  relationPopupTimer = setTimeout(clearTouhouRelationshipPopup, 7200);
+}
+
+function mountTouhouRelationshipPopup() {
+  relationPopup = document.createElement('aside');
+  relationPopup.className = 'th-relation-popup';
+  relationPopup.hidden = true;
+  relationPopup.setAttribute('aria-label', 'ความสัมพันธ์เปลี่ยนแปลง');
+  relationPopup.innerHTML = `
+    <header><span><i class="fa-solid fa-heart" aria-hidden="true"></i> ความสัมพันธ์เปลี่ยนแปลง</span>
+      <button type="button" aria-label="ปิดแจ้งเตือน"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>
+    <div class="th-relation-status" role="status" aria-live="polite" aria-atomic="true"></div>`;
+  relationPopup.querySelector('button').addEventListener('click', clearTouhouRelationshipPopup);
+  relationPopup.addEventListener('error', event => {
+    if (event.target.classList.contains('bc-rimg')) event.target.remove();
+  }, true);
+  document.body.appendChild(relationPopup);
+}
+
+
+function touhouMissionOffersHtml() {
+  const offers = touhouPendingOffers();
+  if (!offers.length) return '';
+  return `<div class="bc-sec"><span>ข้อเสนอที่รอตัดสินใจ</span><em class="bc-count">${offers.length}</em><i class="bc-fill"></i></div>
+    ${offers.map(([id, offer]) => `<div class="bc-card th-mission-offer">
+      <b class="bc-mt">${esc(offer.title)}</b>${touhouMissionDetails(offer)}
+      <button type="button" class="bc-btn sm" data-act="thReviewMission" data-id="${esc(id)}">พิจารณาข้อเสนอ</button>
+    </div>`).join('')}`;
+}
+
+
 function viewMission() {
   const all = Object.entries(cur.state.mission || {});
   const group = (st) => all.filter(([, m]) => stOf(m) === st);
@@ -1943,7 +2208,7 @@ function viewMission() {
   const head = (label, n, extra = '') => `<div class="bc-sec"><span>${label}</span><em class="bc-count">${n}</em><i class="bc-fill"></i>${extra}</div>`;
   const add = '<button class="bc-btn sm" data-act="mNew"><i class="fa-solid fa-plus"></i>เพิ่ม</button>';
   const cards = (list) => list.map(([id, m]) => (missionForm === id ? missionFormHtml(id) : missionCard(id, m))).join('');
-  return `${boardHtml()}${head('กำลังทำ', act.length, add)}${missionForm === '@new' ? missionFormHtml('@new') : ''}${cards(act) || (missionForm === '@new' ? '' : empty('ยังไม่มีภารกิจที่กำลังทำ'))}
+  return `${isTouhou() ? touhouMissionOffersHtml() : ''}${boardHtml()}${head('กำลังทำ', act.length, add)}${missionForm === '@new' ? missionFormHtml('@new') : ''}${cards(act) || (missionForm === '@new' ? '' : empty('ยังไม่มีภารกิจที่กำลังทำ'))}
     ${done.length ? head('สำเร็จแล้ว', done.length) + cards(done) : ''}${fail.length ? head('ล้มเหลว', fail.length) + cards(fail) : ''}`;
 }
 
@@ -2060,14 +2325,6 @@ function msgsHtml(th, key) {
   return out.join('');
 }
 
-function phoneStatusBar() {
-  const p = cur.state.player || {};
-  const time = p.time ? esc(p.time) : esc(clock(Date.now()));
-  const place = [p.location, p.weather].filter(Boolean).join(' · ');
-  return `<div class="bcp-status"><span class="bcp-clock">${time}</span><span class="bcp-place">${esc(place)}</span>
-    <span class="bcp-sig"><i class="fa-solid fa-signal"></i><i class="fa-solid fa-wifi"></i></span></div>`;
-}
-
 function viewPhoneList() {
   const meta = getMeta();
   const map = new Map();
@@ -2093,7 +2350,9 @@ function viewPhoneList() {
         <div class="bc-btns"><button class="bc-btn" data-primary data-act="phoneContactCreate">เพิ่มรายชื่อ</button>
         <button class="bc-btn ghost" data-act="cancelForm">ยกเลิก</button></div></div>`
     : '';
-  const none = !rows.length ? empty('ยังไม่มีรายชื่อ<br>กด “เพิ่ม” หรือให้บอทส่งแท็ก <code>HI_Char</code>') : '';
+  const none = !rows.length ? empty(isTouhou()
+    ? 'ยังไม่มีรายชื่อ<br>กด “เพิ่ม” หรือเลือกตัวละครจากแอปความสัมพันธ์'
+    : 'ยังไม่มีรายชื่อ<br>กด “เพิ่ม” หรือให้บอทส่งแท็ก <code>HI_Char</code>') : '';
   return `<div class="bcp-screen">${form}${chats.length ? head('การสนทนา', chats.length) + chats.map(row).join('') : ''}
     ${head('รายชื่อ', rest.length, addBtn)}${rest.map(row).join('')}${none}</div>`;
 }
@@ -2120,7 +2379,14 @@ function viewPhoneThread() {
 }
 
 function viewPhone() {
-  return `<div class="bcp">${phoneStatusBar()}${phoneName ? viewPhoneThread() : viewPhoneList()}</div>`;
+  return `<div class="bcp">${phoneName ? viewPhoneThread() : viewPhoneList()}</div>`;
+}
+
+const socialEnabled = () => ['hi3', 'hsr'].includes(cur?.profile.id);
+
+function viewSocial() {
+  return socialView(cur.feed, socialThread, socialDraft, userName(),
+    (name, player) => player ? avatarCircle(name, { avatar: getMeta().me.avatar || getPersonaAvatarUrl() }) : avatarCircle(name, relOf(name)));
 }
 
 const isDisplayOnly = (s) => !!s.markdownOnly && !s.promptOnly;
@@ -2216,6 +2482,7 @@ async function setRegexEnabled(scope, key, enabled) {
 
 function toggleList() {
   return listRegex().filter(({ s }) => {
+    if (isTouhou() && tagsOf(s).some(tag => /^(Char_Create|Personnel_Dossier)$/i.test(tag))) return false;
     const name = String(s.scriptName || '').trim();
     return !isHelper(s) && !HIDE_FROM_LIST.some(re => re.test(name)) &&
       !(cur?.profile.id === 'hsr' && HSR_HIDE_FROM_LIST.test(name));
@@ -2256,9 +2523,14 @@ const menuIndex = (r) => {
 };
 
 function viewUi() {
-  const all = toggleList().sort((x, y) => menuIndex(x) - menuIndex(y));
-  if (!all.length) return empty('ยังไม่มีสคริปต์ Regex');
-  return all
+  const controls = isTouhou() ? cur.profile.uiToggles.map(({ key, label }) =>
+    `<div class="bc-row"><div class="bc-v">${esc(label)}</div>
+      <label class="bc-sw"><input type="checkbox" aria-label="${esc(label)}" data-act="touhouUi" data-key="${key}" ${getMeta().hidden[key] ? '' : 'checked'}><span></span></label></div>`).join('') : '';
+  const all = toggleList().filter(({ s, scope }) => !isTouhou() || (scope === 'char' &&
+    !tagsOf(s).some(tag => /^(Char_Create|Personnel_Dossier|TH_PROJECT_HUD)$/i.test(tag))))
+    .sort((x, y) => menuIndex(x) - menuIndex(y));
+  if (!all.length) return controls || empty('ยังไม่มีสคริปต์ Regex');
+  return controls + all
     .map((r) => {
       const ok = isDisplayOnly(r.s);
       const i = menuIndex(r);
@@ -2377,14 +2649,16 @@ async function syncLicense() {
 
 function skinCardHtml() {
   const hsr = !!cur.journey;
-  const entitled = themeEntitled(hsr ? 'hsr' : 'hi3');
+  const touhou = isTouhou();
+  const entitled = canCustomizeTheme();
   const tile = (id, title, img, on, lock) => `<button type="button" data-pack="${id}" class="bc-skin${on ? ' on' : ''}${lock ? ' lock' : ''}" aria-pressed="${on}" ${lock ? 'aria-label="' + esc(title) + ' · ดูตัวอย่าง"' : ''} data-act="${lock ? 'previewSkin' : 'setSkin'}" data-v="${id}">
       <span class="bc-skth">${img ? `<img src="${esc(THEMES_URL + img)}" alt="" loading="lazy" decoding="async" draggable="false">` : ''}</span>${lock ? '<i class="fa-solid fa-lock bc-lk"></i>' : ''}
       ${hsrSkinById(id) ? `<span class="rail-pack-icons" aria-hidden="true">${['map','phone','settings'].map(app => `<img src="${esc(appIcon(id,app))}" alt="">`).join('')}</span>` : ''}
       <span class="bc-skn"><b>${esc(title)}</b></span></button>`;
   const active = activeSkin();
-  const tiles = [tile('default', 'ปกติ', '', active === 'default', false)]
-    .concat((hsr ? HSR_SKINS : SKINS).map((k) => tile(k.id, k.title, k.wall, active === k.id, !entitled)));
+  const tiles = touhou ? [] : [tile('default', 'ปกติ', '', active === 'default', false)];
+  tiles.push(...(touhou ? TOUHOU_SKINS : hsr ? HSR_SKINS : SKINS)
+    .map(k => tile(k.id, k.title, k.wall, active === k.id, !entitled)));
   const wallCard = (screen, label) => `
     <div class="bc-card"><div class="bc-h">${label}</div>
       <div class="bc-wallprev" data-screen="${screen}">${wallCustom() || active !== 'default' ? '' : 'ยังไม่มีวอลเปเปอร์'}</div>
@@ -2395,7 +2669,7 @@ function skinCardHtml() {
   const wallpaper = !hsr ? wallCard('home', 'วอลเปเปอร์ของธีมนี้') : active === 'default' ? '' :
     wallCard('home', 'วอลเปเปอร์หน้าหลัก') + wallCard('lock', 'วอลเปเปอร์หน้าจอล็อก');
   const unlock = !entitled ? `<button type="button" class="bc-btn sm ghost" data-act="settingsSection" data-id="account">ใช้ Itemcode</button>` : '';
-  return `<div class="bc-card"><div class="bc-line"><div class="bc-h">${hsr ? 'HSR Premium Set' : 'สกินตัวละคร'}</div><span class="bc-ed${premium() ? '' : ' free'}">${premium() ? 'Premium' : 'Free'}</span></div>
+  return `<div class="bc-card"><div class="bc-line"><div class="bc-h">${touhou ? 'Touhou Project' : hsr ? 'HSR Premium Set' : 'สกินตัวละคร'}</div><span class="bc-ed${!touhou && premium() ? '' : ' free'}">${!touhou && premium() ? 'Premium' : 'Free'}</span></div>
       <div class="bc-skins">${tiles.join('')}</div>${unlock}</div>${hsr && hsrSkinById(active) ? `<label class="bc-card rail-fx-option"><input type="checkbox" data-act="railEffects" ${extSlot().railEffects !== false ? 'checked' : ''}> เอฟเฟกต์ปลดล็อกและเปิดแอป</label>` : ''}${wallpaper}`;
 }
 
@@ -2425,11 +2699,11 @@ function roleplaySettings() {
   return `${memorySettings()}<div class="bc-card"><div class="bc-h">ข้อความ</div>
       <div class="bc-opt"><div><div class="bc-ot">ให้เนื้อเรื่องรู้ข้อความที่คุยกัน</div></div>
         <label class="bc-sw"><input type="checkbox" data-act="phoneShare" ${getMeta()?.phone?.share === false ? '' : 'checked'}><span></span></label></div>
-      <div class="bc-opt"><div><div class="bc-ot">ให้ตัวละครส่งข้อความมาเอง</div></div>
+      ${isTouhou() ? '' : `<div class="bc-opt"><div><div class="bc-ot">ให้ตัวละครส่งข้อความมากับคำตอบหลัก</div></div>
         <label class="bc-sw"><input type="checkbox" data-act="autoOn" ${autoCfg().on ? 'checked' : ''}><span></span></label></div>
       <div class="bc-opt"><div><div class="bc-ot">ตรวจทุกๆ</div></div>
         <select class="bc-input bc-sel" data-act="autoEvery">${[1, 2, 3, 5, 8, 12].map((n) => `<option value="${n}"${autoCfg().every === n ? ' selected' : ''}>${n} ข้อความ</option>`).join('')}</select></div>
-      <button class="bc-segb" data-act="autoNow"${autoBusy ? ' disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i><span>${autoBusy ? 'กำลังคิด…' : 'ลองให้ตัดสินใจตอนนี้'}</span></button></div>
+      <button class="bc-segb" data-act="autoNow"${autoBusy ? ' disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i><span>${autoBusy ? 'กำลังคิด…' : 'ลองให้ตัดสินใจตอนนี้'}</span></button>`}</div>
     <div class="bc-card"><div class="bc-h">ความคิดในใจ</div>
       <div class="bc-opt"><div><div class="bc-ot">ให้บอทเขียนความคิดมาพร้อมข้อความ</div></div>
         <label class="bc-sw"><input type="checkbox" data-act="thoughtsOn" ${getMeta()?.thoughtsOn === false ? '' : 'checked'}><span></span></label></div></div>
@@ -2507,24 +2781,29 @@ function phoneEffect(origin) {
   fx.style.setProperty('--fx-x', (at.left + at.width / 2 - bounds.left) + 'px');
   fx.style.setProperty('--fx-y', (at.top + at.height / 2 - bounds.top) + 'px');
   fx.getAnimations().forEach(a => a.cancel());
-  fx.animate([{ opacity: 0, transform: 'scale(.55)' }, { opacity: .78, offset: .3 }, { opacity: 0, transform: 'scale(1.35)' }], { duration: 360, easing: 'ease-out' });
+  fx.animate([
+    { opacity: 0, transform: 'scale(.8)' },
+    { opacity: .4, offset: .25 },
+    { opacity: 0, transform: 'scale(1.4)' },
+  ], { duration: 200, easing: 'ease-out' });
 }
 
-function sendHsrAction(text) {
+function sendStoryAction(text, keepPanel = false) {
   const composer = document.querySelector('#send_textarea');
   const send = document.querySelector('#send_but');
   if (!composer || !send || composer.disabled || send.disabled || isGenerating()) {
     toast('warning', 'รอให้แชทพร้อมก่อนเริ่มฉาก');
-    return;
+    return false;
   }
   if (composer.value.trim()) {
     toast('warning', 'มีข้อความร่างอยู่ในแชท กรุณาจัดการข้อความนั้นก่อน');
-    return;
+    return false;
   }
   composer.value = text;
   composer.dispatchEvent(new Event('input', { bubbles: true }));
-  setOpen(false);
+  if (!keepPanel) setOpen(false);
   send.click();
+  return true;
 }
 
 function handleHsrAction({ act, id, choice }, meta) {
@@ -2541,14 +2820,14 @@ function handleHsrAction({ act, id, choice }, meta) {
     case 'hsrTravel': {
       const route = journey.routes.get(journey.current)?.get(id);
       if (!route || route.locked || !journey.locations.has(id)) return;
-      sendHsrAction(`ฉันเริ่มเดินทางไปยัง ${journey.locations.get(id).name}${route.minutes ? ` ตามเส้นทางที่ใช้เวลา ${route.minutes} นาที` : ''}`);
+      sendStoryAction(`ฉันเริ่มเดินทางไปยัง ${journey.locations.get(id).name}${route.minutes ? ` ตามเส้นทางที่ใช้เวลา ${route.minutes} นาที` : ''}`);
       break;
     }
     case 'hsrChoose': {
       const mission = journey.missions.get(id);
       if (!mission || missionFinished(mission) || mission.choice) return;
       const option = mission.choices.find(item => item.id === choice);
-      if (option) sendHsrAction(`สำหรับภารกิจ “${mission.title}” ฉันเลือกแนวทาง “${option.label}”`);
+      if (option) sendStoryAction(`สำหรับภารกิจ “${mission.title}” ฉันเลือกแนวทาง “${option.label}”`);
       break;
     }
     case 'hsrTrack': {
@@ -2601,7 +2880,8 @@ function viewHome(skin = activeSkin()) {
   const clock = String(p.time || '').trim() || now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
   const date = String(p.date || '').trim() || now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short' });
   const where = [p.location, p.weather].map((x) => String(x || '').trim()).filter(Boolean).join(' · ');
-  const apps = TABS.map((t) => `<button class="bc-app" data-tab="${t.id}">${t.id === 'phone' ? '<b class="bc-badge" hidden></b>' : ''}<span class="bc-ai"><i class="fa-solid ${t.icon}"></i></span><span class="bc-al">${esc(t.label)}</span></button>`).join('');
+  if (isTouhou()) return touhouHome(touhouSkinById(skin) || TOUHOU_SKINS[0], clock, date, where, TOUHOU_TABS);
+  const apps = appTabs().filter(t => t.id !== 'social' || socialEnabled()).map((t) => `<button class="bc-app" data-tab="${t.id}">${t.id === 'phone' ? '<b class="bc-badge" hidden></b>' : ''}<span class="bc-ai"><i class="fa-solid ${t.icon}"></i></span><span class="bc-al">${esc(t.label)}</span></button>`).join('');
   const meiMode = skin === 'mei';
   const kianaMode = skin === 'kiana';
   if (skin === 'seele') {
@@ -2672,16 +2952,18 @@ function viewHome(skin = activeSkin()) {
 let phoneLocked = false;
 let lockClockTimer;
 
-function paintLockClock() {
+function paintConsoleClock() {
   const now = new Date();
-  const time = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  const story = storyStamp();
+  const time = story.st || clock(now.getTime());
+  $('.bc-phone-meta time').textContent = time;
   const bar = panel.querySelector('.rail-status');
   bar.querySelector('time').textContent = time;
   bar.classList.toggle('offline', !navigator.onLine);
-  const clock = panel?.querySelector('.hsr-lock time');
-  if (!clock) return;
-  clock.textContent = time;
-  clock.previousElementSibling.textContent = now.toLocaleDateString('th-TH', { weekday: 'long', month: 'long', day: 'numeric' });
+  const lockTime = panel.querySelector('.hsr-lock time');
+  if (!lockTime) return;
+  lockTime.textContent = time;
+  lockTime.previousElementSibling.textContent = story.sd || (story.st ? '' : now.toLocaleDateString('th-TH', { weekday: 'long', month: 'long', day: 'numeric' }));
 }
 
 function render() {
@@ -2694,9 +2976,17 @@ function render() {
   panel.classList.toggle('bc-previewing', !!preview);
   const phoneSkin = open && cur?.journey && hsrSkinById(preview?.id || activeSkin());
   const lockedSkin = (preview ? preview.locked : phoneLocked) && phoneSkin;
-  if (phoneSkin) {
-    paintLockClock();
-    lockClockTimer ??= setInterval(paintLockClock, 10000);
+  const phonePage = !!(open && cur && !preview && !lockedSkin && tab === 'phone');
+  panel.classList.toggle('bc-phone-page', phonePage);
+  if (phonePage) {
+    const player = cur.state.player || {};
+    const location = $('.bc-phone-meta span');
+    location.textContent = [player.location, player.weather].filter(Boolean).join(' · ');
+    location.title = location.textContent;
+  }
+  if (phoneSkin || phonePage) {
+    paintConsoleClock();
+    lockClockTimer ??= setInterval(paintConsoleClock, 10000);
   } else {
     clearInterval(lockClockTimer);
     lockClockTimer = undefined;
@@ -2717,7 +3007,7 @@ function render() {
       for (const child of body.children) child.inert = true;
       body.scrollTop = 0;
     }
-    if (phoneSkin) paintLockClock();
+    if (phoneSkin) paintConsoleClock();
     updateBadges();
     return;
   }
@@ -2734,16 +3024,23 @@ function render() {
     const stories = body.querySelector('.rail-lock-stories');
     const html = lockCards(lockedSkin, currentStoryCards());
     if (stories._html !== html) { stories.innerHTML = html; stories._html = html; }
-    paintLockClock();
+    paintConsoleClock();
     return;
   }
   const dock = panel.querySelector('.bc-skin-dock');
   const dockTab = tab === 'bag' ? 'player' : tab === 'decorations' ? 'shop' : tab;
-  const showDock = !!cur && !!skinById(panel.dataset.skin) && tab !== 'home';
+  const showDock = !!cur && (isTouhou() || !!skinById(panel.dataset.skin)) && tab !== 'home';
   dock.hidden = !showDock;
-  if (showDock && dock.dataset.current !== dockTab) {
-    dock.dataset.current = dockTab;
+  const dockKey = [cur?.profile.id, isTouhou() ? panel.dataset.skin : '', dockTab].join(':');
+  if (showDock && dock.dataset.current !== dockKey) {
+    dock.dataset.current = dockKey;
     for (const button of dock.children) {
+      button.hidden = isTouhou() && !TOUHOU_TABS.some(t => t.id === button.dataset.tab);
+      const icon = button.querySelector('.th-dock-sign');
+      if (isTouhou() && !button.hidden && icon.dataset.skin !== panel.dataset.skin) {
+        icon.innerHTML = touhouGlyph(button.dataset.tab, panel.dataset.skin);
+        icon.dataset.skin = panel.dataset.skin;
+      }
       if (button.dataset.tab === dockTab) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
@@ -2760,13 +3057,14 @@ function render() {
     updateBadges();
     return;
   }
-  const app = (cur.journey ? HSR_TABS : TABS).find((t) => t.id === tab);
+  const app = appTabs().find((t) => t.id === tab);
   $('#bc-title').textContent = tab === 'bag' ? 'คลังไอเทม' : tab === 'decorations' ? 'ร้านแต้ม' : app?.label || cur.profile.label;
   const back = $('#bc-back');
   back.title = tab === 'bag' && !cur.journey ? 'กลับหน้าผู้เล่น' : tab === 'decorations' ? 'กลับร้านค้า' : 'กลับหน้าหลัก';
   back.setAttribute('aria-label', back.title);
   const ta0 = $('.bcp-ta');
   const box0 = $('.bcp-msgs');
+  const socialInput = document.activeElement?.matches('[data-social-draft]') ? document.activeElement : null;
   const licenseFocused = document.activeElement?.id === 'bc-lic';
   const licenseCaret = licenseFocused ? document.activeElement.selectionStart : null;
   let hadFocus = false;
@@ -2781,7 +3079,7 @@ function render() {
   const stick = phoneStick || !box0 || box0.scrollHeight - box0.scrollTop - box0.clientHeight < 90;
   const top0 = box0 ? box0.scrollTop : 0;
   body.classList.toggle('phone', tab === 'phone');
-  const views = { home: viewHome, player: viewPlayer, bag: viewBag, rel: viewRel, phone: viewPhone, shop: viewShop, decorations: viewDecorations, mission: viewMission, appt: viewAppt, ui: viewUi, settings: viewSettings };
+  const views = { home: viewHome, player: viewPlayer, bag: viewBag, rel: viewRel, phone: viewPhone, social: viewSocial, shop: viewShop, decorations: viewDecorations, mission: viewMission, appt: viewAppt, ui: viewUi, settings: viewSettings };
   if (cur.journey) Object.assign(views, {
     map: () => hsrMap(cur.journey, hsrLocation),
     mission: () => hsrMissions(cur.journey, getMeta().hsr?.tracked),
@@ -2805,6 +3103,11 @@ function render() {
   const previousRail = !tabChanged && body.querySelector('.bc-skins');
   const railLeft = previousRail ? previousRail.scrollLeft : 0;
   body.innerHTML = html;
+  if (socialInput && tab === 'social') {
+    const input = $('[data-social-draft]');
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(socialInput.selectionStart, socialInput.selectionEnd);
+  }
   if (licenseFocused && licDraft) {
     const field = $('#bc-lic');
     field?.focus({ preventScroll: true });
@@ -2814,12 +3117,7 @@ function render() {
     const rail = body.querySelector('.bc-skins');
     if (rail) rail.scrollLeft = railLeft;
   }
-  if (tabChanged) {
-    body.scrollTop = 0;
-    body.classList.remove('enter');
-    void body.offsetWidth;
-    body.classList.add('enter');
-  }
+  if (tabChanged) body.scrollTop = 0;
   body.querySelectorAll('img').forEach((i) => { i.decoding = 'async'; });
   const box = $('.bcp-msgs');
   if (box) {
@@ -2938,16 +3236,14 @@ function setOpen(v) {
   if (endedPreview) skinPreview = null;
   if (v !== open) phoneLocked = v;
   if (!v) {
+    panel.classList.remove('open');
+    panel.querySelector('.rail-effect')?.getAnimations().forEach(animation => animation.cancel());
     clearInterval(lockClockTimer);
     lockClockTimer = undefined;
   }
   open = v;
   if (endedPreview) { applySkin(); render(); }
   applyLayout();
-  panel.classList.toggle('open', v);
-  fab.classList.toggle('active', v);
-  updateCovered();
-  setTimeout(updateCovered, 260);
   if (v) {
     if (!cur?.journey) tab = 'home';
     editing = null; imgMenu = null; urlFor = null; skillForm = null; relForm = null;
@@ -2956,9 +3252,13 @@ function setOpen(v) {
     try { rebuild(); } catch (e) { console.error('[Bot Console] rebuild failed', e); }
     render();
   }
+  panel.classList.toggle('open', open);
+  fab.classList.toggle('active', open);
+  if (open) panel.querySelector('.hsr-lock [data-act="unlockPhone"]')?.focus({ preventScroll: true });
+  updateCovered();
 }
 
-const CFG_DEFAULT = { theme: 'dark', lock: true, size: 52, transparent: 0, skin: 'default', hsrSkin: 'default' };
+const CFG_DEFAULT = { theme: 'dark', lock: true, size: 52, transparent: 0, skin: 'default', hsrSkin: 'default', touhouSkin: 'touhou-reimu' };
 let cfg = { ...CFG_DEFAULT };
 let fabPos = { x: 1, y: 0.4 };
 
@@ -2975,6 +3275,7 @@ function loadCfg() {
   cfg.transparent = clampN(Number(cfg.transparent) || 0, 0, 70);
   if (!skinById(cfg.skin)) cfg.skin = 'default';
   if (!hsrSkinById(cfg.hsrSkin)) cfg.hsrSkin = 'default';
+  if (!touhouSkinById(cfg.touhouSkin)) cfg.touhouSkin = CFG_DEFAULT.touhouSkin;
   try {
     const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
     if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) fabPos = { x: clampN(p.x, 0, 1), y: clampN(p.y, 0, 1) };
@@ -3040,20 +3341,24 @@ const extSlot = () => {
   const all = ctx().extensionSettings;
   return all[EXT_ID] || (all[EXT_ID] = {});
 };
-const SYNC_CFG = ['theme', 'skin', 'hsrSkin', 'transparent', 'size', 'lock'];
+const SYNC_CFG = ['theme', 'skin', 'hsrSkin', 'touhouSkin', 'transparent', 'size', 'lock'];
 const LOCAL_WALL = 'bc_wall_local:';
 let prefs;
 const pendingPrefs = new Map();
 let pushTimer = 0;
 
+const canCustomizeTheme = () => isTouhou() || themeEntitled(cur?.journey ? 'hsr' : 'hi3');
+const currentSkinById = id => isTouhou() ? touhouSkinById(id) : cur?.journey ? hsrSkinById(id) : skinById(id);
+
 function activeSkin() {
-  if (!themeEntitled(cur?.journey ? 'hsr' : 'hi3')) return 'default';
-  return (cur?.journey ? hsrSkinById(cfg.hsrSkin) : skinById(cfg.skin))?.id || 'default';
+  if (isTouhou()) return touhouSkinById(cfg.touhouSkin)?.id || CFG_DEFAULT.touhouSkin;
+  if (!canCustomizeTheme()) return 'default';
+  return currentSkinById(cur?.journey ? cfg.hsrSkin : cfg.skin)?.id || 'default';
 }
 const wallVersion = id => (prefs ? prefValue(prefs.get(), 'wall.' + id, '') : '');
 
 function wallFor(id) {
-  if (!premium()) return '';
+  if (!touhouSkinById(id) && !premium()) return '';
   try {
     const local = localStorage.getItem(LOCAL_WALL + id);
     if (local) return local;
@@ -3074,6 +3379,7 @@ function pullPrefs() {
     if (key === 'theme') value = value === 'light' ? 'light' : 'dark';
     else if (key === 'skin') value = skinById(value) ? value : 'default';
     else if (key === 'hsrSkin') value = hsrSkinById(value) ? value : 'default';
+    else if (key === 'touhouSkin') value = touhouSkinById(value) ? value : CFG_DEFAULT.touhouSkin;
     else if (key === 'size') value = clampN(Number(value) || CFG_DEFAULT.size, 36, 88);
     else if (key === 'lock') value = value !== false;
     else value = clampN(Number(value) || 0, 0, 70);
@@ -3218,15 +3524,18 @@ function applyDrawerTheme(drawer = document.getElementById('bc-api-drawer')) {
   drawer.dataset.profile = profile;
   drawer.dataset.theme = profile === 'hsr' ? 'dark' : cfg.theme;
   drawer.dataset.skin = activeSkin();
-  drawer.querySelector('.bcx-title').textContent = profile === 'hsr' ? 'Honkai Star Rail Console' : "Seito's bot Console";
+  drawer.querySelector('.bcx-title').textContent = profile === 'hsr' ? 'Honkai Star Rail Console'
+    : profile === 'touhou' ? 'Gensokyo Console' : "Seito's bot Console";
 }
 
 function applySkin() {
   const hsr = cur?.profile.id === 'hsr';
   const id = activeSkin();
   const displayId = skinPreview?.id || id;
-  const meta = hsr ? hsrSkinById(displayId) : skinById(displayId);
+  const touhou = isTouhou();
+  const meta = touhou ? touhouSkinById(displayId) : hsr ? hsrSkinById(displayId) : skinById(displayId);
   if (meta && !hsr) loadSkinAssets(displayId);
+  if (notify) notify.dataset.profile = cur?.profile.id || '';
   for (const el of [panel, notify]) {
     if (!el) continue;
     el.dataset.skin = el === panel ? displayId : id;
@@ -3236,7 +3545,14 @@ function applySkin() {
   const launcherIcon = fab?.querySelector('.bc-hsr-icon img');
   const launcherSrc = hsr && hsrSkinById(id) ? appIcon(id, 'console') : HSR_ICON;
   if (launcherIcon && launcherIcon.src !== launcherSrc) launcherIcon.src = launcherSrc;
-  if (fab) fab.dataset.skin = hsr && hsrSkinById(id) ? id : '';
+  if (fab) {
+    fab.dataset.skin = touhou || (hsr && hsrSkinById(id)) ? id : '';
+    const seal = fab.querySelector('.th-launch-seal');
+    if (seal.dataset.skin !== (touhou ? id : '')) {
+      seal.innerHTML = touhou ? touhouGlyph(id) : '';
+      seal.dataset.skin = touhou ? id : '';
+    }
+  }
   applyChatSkin(hsr ? 'default' : id);
   const custom = skinPreview ? '' : wallCustom();
   panel?.classList.toggle('custom-wall', !!custom);
@@ -3299,7 +3615,7 @@ function mountUi() {
   fab.id = 'bc-fab';
   fab.title = "Seito's bot Console";
   fab.innerHTML = `
-    <span class="bc-hex"><i class="fa-solid fa-terminal"></i><img src="${esc(HI3_ICON)}" alt="" draggable="false"></span>
+    <span class="bc-hex"><i class="fa-solid fa-terminal"></i><span class="th-launch-seal"></span><img src="${esc(HI3_ICON)}" alt="" draggable="false"></span>
     <span class="bc-hsr-icon"><i class="fa-solid fa-terminal"></i><img src="${esc(HSR_ICON)}" alt="" draggable="false"></span>`;
   for (const img of fab.querySelectorAll('img')) img.addEventListener('error', () => img.remove());
   loadCfg();
@@ -3310,13 +3626,13 @@ function mountUi() {
   panel.id = 'bc-panel';
   panel.innerHTML = `
     <div class="rail-status"><time></time><span class="rail-island" aria-hidden="true"></span><span class="rail-status-right"><i class="fa-solid fa-wifi" aria-hidden="true"></i><button type="button" data-act="close" aria-label="ปิดคอนโซล">×</button></span></div>
-    <div class="bc-head"><span class="bc-head-decoration" aria-hidden="true"></span><button class="bc-ico bc-back" id="bc-back" data-act="home" title="กลับหน้าหลัก"><i class="fa-solid fa-chevron-left"></i></button><span class="bc-dot"></span><b id="bc-title">Seito's bot Console</b>
+    <div class="bc-head"><span class="bc-head-decoration" aria-hidden="true"></span><button class="bc-ico bc-back" id="bc-back" data-act="home" title="กลับหน้าหลัก"><i class="fa-solid fa-chevron-left"></i></button><span class="bc-dot"></span><div class="bc-head-copy"><b id="bc-title">Seito's bot Console</b><div class="bc-phone-meta"><time></time><span></span></div></div>
       <button class="bc-ico" data-act="close" title="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="bc-mei-atmosphere bc-kiana-atmosphere bc-bronya-atmosphere" aria-hidden="true"></div>
     <div id="bc-body"></div><div class="rail-effect" aria-hidden="true"></div>
     <div class="bc-preview-bar" hidden><span>กำลังดูตัวอย่าง</span><button type="button" class="bc-btn sm ghost" data-act="previewScreen"></button><button type="button" class="bc-btn sm" data-act="exitPreview">ออกจากพรีวิว</button></div>
     <nav class="bc-skin-dock" aria-label="สลับหน้า" hidden>${TABS.map(t =>
-      `<button type="button" data-tab="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}"><i class="fa-solid ${t.icon}" aria-hidden="true"></i></button>`
+      `<button type="button" data-tab="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}"><i class="fa-solid ${t.icon}" aria-hidden="true"></i><span class="th-dock-sign"></span></button>`
     ).join('')}</nav>
     <button class="bc-homebar" data-act="home" title="หน้าหลัก"><i></i></button><div class="bc-scan"></div>`;
   document.body.appendChild(panel);
@@ -3441,6 +3757,11 @@ function mountUi() {
   window.addEventListener('resize', () => { if (notify && !notify.hidden) placeNotify(); });
 
   panel.addEventListener('input', (e) => {
+    if (e.target?.matches('[data-social-draft]')) {
+      socialDraft = e.target.value;
+      $('[data-act="socialSend"]').disabled = !socialDraft.trim();
+      return;
+    }
     if (e.target?.id === 'bc-lic') {
       licDraft = e.target.value;
       const button = panel.querySelector('[data-act="licApply"]');
@@ -3466,6 +3787,14 @@ function mountUi() {
   });
   panel.addEventListener('change', (e) => {
     const act = e.target?.dataset?.act;
+    if (act === 'touhouUi' && isTouhou()) {
+      const key = e.target.dataset.key;
+      if (!cur.profile.uiToggles.some(toggle => toggle.key === key)) return;
+      getMeta().hidden[key] = !e.target.checked;
+      applyUi();
+      saveNow();
+      return;
+    }
     if (act === 'railEffects' && hsrSkinById(activeSkin())) {
       extSlot().railEffects = e.target.checked;
       saveApi();
@@ -3528,9 +3857,35 @@ function mountUi() {
       return;
     }
     switch (t.dataset.act) {
+      case 'socialThread':
+        if (cur?.feed.threads.has(t.dataset.id)) {
+          socialThread = t.dataset.id;
+          socialDraft = '';
+          $('#bc-body').scrollTop = 0;
+          render();
+        }
+        break;
+      case 'socialList':
+        socialThread = ''; socialDraft = '';
+        $('#bc-body').scrollTop = 0;
+        render();
+        break;
+      case 'socialDM': {
+        const post = cur?.feed.posts.get(t.dataset.id);
+        if (post && !post.player) openThread(post.author);
+        break;
+      }
+      case 'socialSend':
+        if (socialEnabled() && ctx().chatMetadata === lastMd && socialDraft.trim() &&
+          (!t.dataset.id || cur.feed.threads.has(t.dataset.id)) &&
+          sendStoryAction(socialPlayerTurn(socialDraft, t.dataset.id), true)) {
+          socialDraft = '';
+          render();
+        }
+        break;
       case 'previewSkin': {
         const id = t.dataset.v;
-        if (!(cur?.journey ? hsrSkinById(id) : skinById(id))) break;
+        if (!currentSkinById(id)) break;
         skinPreview = { id, locked: false };
         hideNotify();
         applySkin();
@@ -3584,9 +3939,9 @@ function mountUi() {
         toast('success', 'รีเซ็ตตำแหน่งและขนาดปุ่มแล้ว');
         break;
       case 'setSkin': {
-        if (!themeEntitled(cur?.journey ? 'hsr' : 'hi3') && t.dataset.v !== 'default') break;
-        const key = cur?.journey ? 'hsrSkin' : 'skin';
-        const skin = cur?.journey ? hsrSkinById(t.dataset.v) : skinById(t.dataset.v);
+        if (!canCustomizeTheme() && t.dataset.v !== 'default') break;
+        const key = isTouhou() ? 'touhouSkin' : cur?.journey ? 'hsrSkin' : 'skin';
+        const skin = currentSkinById(t.dataset.v);
         if (!skin && t.dataset.v !== 'default') break;
         cfg[key] = skin?.id || 'default';
         saveCfg();
@@ -3596,7 +3951,7 @@ function mountUi() {
         break;
       }
       case 'wallPick': {
-        if (!themeEntitled(cur?.journey ? 'hsr' : 'hi3')) break;
+        if (!canCustomizeTheme()) break;
         const skinId = activeSkin();
         if (cur?.journey && skinId === 'default') break;
         const id = cur?.journey && t.dataset.screen === 'lock' ? skinId + '-lock' : skinId;
@@ -3619,7 +3974,7 @@ function mountUi() {
         break;
       }
       case 'wallClear':
-        if (!themeEntitled(cur?.journey ? 'hsr' : 'hi3') || (cur?.journey && activeSkin() === 'default')) break;
+        if (!canCustomizeTheme() || (cur?.journey && activeSkin() === 'default')) break;
         void clearWall(activeSkin() + (cur?.journey && t.dataset.screen === 'lock' ? '-lock' : '')).then(() => { applySkin(); render(); });
         break;
       case 'imgMenu': { const k = t.dataset.key; imgMenu = imgMenu === k ? null : k; urlFor = null; render(); break; }
@@ -3689,7 +4044,9 @@ function mountUi() {
         if (!meta) break;
         const name = t.closest('[data-form]').querySelector('[data-f="name"]').value.trim();
         if (!name) { toast('warning', 'ใส่ชื่อตัวละครก่อน'); break; }
-        if (Object.keys(cur.state.rel || {}).some((n) => keyOf(n) === keyOf(name))) { toast('warning', 'มีรายชื่อนี้อยู่แล้ว'); break; }
+        const normalize = isTouhou() ? touhouContactKey : keyOf;
+        if (isTouhou() && !touhouLessons(name).length) break;
+        if (Object.keys(cur.state.rel || {}).some(n => normalize(n) === normalize(name))) { toast('warning', 'มีรายชื่อนี้อยู่แล้ว'); break; }
         meta.customRel[name] = { type: '', bond: 0 };
         phoneForm = false;
         phoneName = name;
@@ -3775,38 +4132,33 @@ function mountUi() {
         saveNow();
         break;
       }
+      case 'thReviewMission': {
+        const pending = touhouPendingOffers().find(([id]) => id === t.dataset.id);
+        if (pending) openTouhouMissionOffer(...pending);
+        break;
+      }
       case 'bGen': genBoard(); break;
-      case 'bDecline': {
-        if (!meta) break;
-        const o = meta.board.offers.find((x) => x.id === t.dataset.id);
-        if (o) { meta.board.declined.push(o.title); if (meta.board.declined.length > 30) meta.board.declined.shift(); }
-        meta.board.offers = meta.board.offers.filter((x) => x.id !== t.dataset.id);
-        render();
-        saveNow();
+      case 'bReview': {
+        const offer = isTouhou() && meta?.board.offers.find(item => item.id === t.dataset.id);
+        if (offer) openTouhouMissionOffer(offer.id, offer, 'board');
         break;
       }
-      case 'bAccept': {
-        if (!meta) break;
-        const o = meta.board.offers.find((x) => x.id === t.dataset.id);
-        if (!o) break;
-        const cu = shopCfg().currency?.name || 'Coin';
-        meta.mCustom[`u-${newItemId().slice(2)}`] = {
-          title: o.title, rank: o.rank, objective: o.objective, giver: o.giver, status: '', cur: 0, max: o.steps || 0,
-          reward: o.reward ? `${o.reward} ${cu}` : '',
-        };
-        meta.board.offers = meta.board.offers.filter((x) => x.id !== o.id);
-        addEvent(`${userName()} accepted a new mission: "${o.title}"${o.objective ? ` - ${o.objective}` : ''}${o.giver ? ` (asked by ${o.giver})` : ''}.`);
-        rebuild();
-        render();
-        saveNow();
-        toast('success', `รับภารกิจ “${o.title}” แล้ว`);
+      case 'bDecline':
+      case 'bAccept':
+        decideBoardOffer(meta?.board.offers.find(item => item.id === t.dataset.id), t.dataset.act === 'bAccept' ? 'accept' : 'declined');
         break;
-      }
       case 'mNew': missionForm = '@new'; render(); break;
       case 'mEdit': missionForm = t.dataset.id; render(); break;
       case 'mDel':
         if (meta && confirm('ลบภารกิจนี้?')) {
-          delete meta.mCustom[t.dataset.id];
+          const id = t.dataset.id;
+          delete meta.mCustom[id];
+          if (isTouhou()) {
+            meta.manual = meta.manual.filter(entry => {
+              const mission = entry.patch?.mission;
+              return !(mission && Object.keys(mission).length === 1 && Object.hasOwn(mission, id));
+            });
+          }
           missionForm = null; apptForm = null; giftFor = null;
           rebuild();
           render();
@@ -3836,7 +4188,16 @@ function mountUi() {
         const id = t.dataset.id;
         const c = meta.mCustom[id];
         const v = { mDone: 'done', mFail: 'failed', mReopen: '' }[t.dataset.act];
-        if (t.dataset.act === 'mPlus') {
+        if (c && isTouhou()) {
+          const progress = parseBar(cur.state.mission[id]?.progress);
+          const max = progress?.max || Number(c.max) || 0;
+          const current = progress?.cur || 0;
+          const patch = t.dataset.act === 'mPlus'
+            ? { progress: `${Math.min(max, current + 1)}/${max}` }
+            : { status: v, reopened: t.dataset.act === 'mReopen',
+              ...(v === 'done' && max > 0 ? { progress: `${max}/${max}` } : {}) };
+          meta.manual.push({ at: ctx().chat.length, patch: { mission: { [id]: patch } } });
+        } else if (t.dataset.act === 'mPlus') {
           if (c) c.cur = Math.min(Number(c.max) || Infinity, (Number(c.cur) || 0) + 1);
         } else if (c) {
           c.status = v;
@@ -3908,6 +4269,21 @@ function mountUi() {
         saveNow();
         break;
       }
+      case 'learnDanmaku': {
+        if (!meta || !isTouhou()) break;
+        const name = t.dataset.name;
+        const rel = relOf(name);
+        const lesson = touhouLessons(name).find(entry => entry.id === t.dataset.id);
+        if (!rel || !lesson || bondScore(rel.bond) < lesson.required) break;
+        const learned = meta.touhouLessons ||= {};
+        if (Object.hasOwn(learned, lesson.id)) break;
+        learned[lesson.id] = lesson;
+        applyPhoneCtx();
+        saveNow();
+        render();
+        toast('success', `เรียน ${lesson.name} แล้ว`);
+        break;
+      }
       case 'relNew': relForm = '@new'; render(); break;
       case 'relCreate': {
         if (!meta) break;
@@ -3915,7 +4291,9 @@ function mountUi() {
         const name = box.querySelector('[data-f="name"]').value.trim();
         const type = box.querySelector('[data-f="type"]').value.trim();
         if (!name) { toast('warning', 'ใส่ชื่อตัวละครก่อน'); break; }
-        const exists = (n) => String(n).trim().toLowerCase() === name.toLowerCase();
+        const normalize = isTouhou() ? touhouContactKey : keyOf;
+        if (isTouhou() && !touhouLessons(name).length) break;
+        const exists = n => normalize(n) === normalize(name);
         if (Object.keys(cur.state.rel || {}).some(exists)) { toast('warning', 'มีตัวละครนี้อยู่แล้ว'); break; }
         meta.customRel[name] = { type, bond: 0 };
         relForm = null;
@@ -3932,7 +4310,7 @@ function mountUi() {
         const box = t.closest('[data-form]');
         const get = (f) => box.querySelector(`[data-f="${f}"]`).value.trim();
         const values = { type: get('type'), stage: get('stage'), bond: Math.max(0, Number(get('bond')) || 0) };
-        if (cur.journey) {
+        if (cur.journey || isTouhou()) {
           values.bond = Math.min(100, Math.round(values.bond));
           meta.manual.push({ at: ctx().chat.length, patch: { rel: { [t.dataset.name]: { ...values, delta: 0 } } } });
         } else Object.assign(c, values);
@@ -3946,7 +4324,7 @@ function mountUi() {
         if (meta && confirm('ลบตัวละครที่เพิ่มไว้นี้?')) {
           const name = t.dataset.name;
           delete meta.customRel[name];
-          if (cur.journey) {
+          if (cur.journey || isTouhou()) {
             meta.manual = meta.manual.filter(entry => {
               const patch = entry?.patch;
               return !(patch?.rel && Object.keys(patch).length === 1 && Object.keys(patch.rel).length === 1 &&
@@ -4065,15 +4443,19 @@ function bindEvents() {
       themeVisibleCards(document.getElementById('chat'));
     });
   }
-  if (et.GENERATION_STARTED) c.eventSource.on(et.GENERATION_STARTED, (type) => {
+  if (et.GENERATION_STARTED) c.eventSource.on(et.GENERATION_STARTED, (type, _options, dryRun) => {
+    if (dryRun) return;
     syncChatRegex();
     generationType = type || 'normal';
-    const last = ctx().chat?.at(-1);
-    replacedReply = ['regenerate', 'swipe'].includes(type) && !last?.is_user && !last?.is_system ? last : null;
-    if (ctx().chatMetadata !== lastMd || !cur) rebuild();
-    applyTurnPrompt(quietTasks > 0);
-    applyJourneyPrompt(quietTasks > 0);
-    applyShopCtx(quietTasks > 0);
+    ambientPost = ['normal', 'regenerate', 'swipe', 'continue', 'group_chat'].includes(generationType) && Math.random() < .35;
+    const c = ctx();
+    const last = c.chat?.at(-1);
+    pendingReply = ['regenerate', 'swipe'].includes(type) && last && !last.is_user && !last.is_system
+      ? { metadata: c.chatMetadata, index: c.chat.length - 1 } : null;
+    if (pendingReply || c.chatMetadata !== lastMd || !cur) {
+      rebuild();
+      if (open && !formOpen()) render();
+    } else applyPhoneCtx(quietTasks > 0);
   });
   if (et.MESSAGE_SENT) c.eventSource.on(et.MESSAGE_SENT, (id) => {
     const msg = ctx().chat?.[id];
@@ -4081,11 +4463,15 @@ function bindEvents() {
     (msg.extra ||= {}).bcBagTurn = true;
     applyTurnPrompt(quietTasks > 0);
     if (cur?.journey && /<HSR_DOSSIER\b/i.test(msg.mes)) applyJourneyPrompt(quietTasks > 0);
+    if (isTouhou() && isTouhouDossier(msg.mes)) rebuild();
   });
-  if (et.GENERATION_ENDED) c.eventSource.on(et.GENERATION_ENDED, () => {
+  const endTurn = () => {
     generationType = '';
-    replacedReply = null;
-  });
+    ambientPost = false;
+    pendingReply = null;
+  };
+  if (et.GENERATION_ENDED) c.eventSource.on(et.GENERATION_ENDED, endTurn);
+  if (et.GENERATION_STOPPED) c.eventSource.on(et.GENERATION_STOPPED, () => { endTurn(); refresh(); });
   if (et.MESSAGE_RECEIVED) c.eventSource.on(et.MESSAGE_RECEIVED, (id, type) => {
     const msg = ctx().chat?.[id];
     if (msg?.mes?.trim() && !msg.is_user && !msg.is_system &&
@@ -4093,7 +4479,7 @@ function bindEvents() {
   });
   ['CHAT_CHANGED', 'MESSAGE_SENT', 'MESSAGE_RECEIVED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'MESSAGE_SWIPED', 'MESSAGE_UPDATED', 'GENERATION_ENDED', 'CHARACTER_EDITED']
     .forEach((n) => { if (et[n]) c.eventSource.on(et[n], refresh); });
-  ['MESSAGE_RECEIVED', 'GENERATION_ENDED'].forEach((n) => { if (et[n]) c.eventSource.on(et[n], maybeAuto); });
+
   document.addEventListener('click', (e) => {
     if (e.target.closest?.('#user_avatar_block .avatar-container')) setTimeout(refresh, 400);
   });
@@ -4112,6 +4498,9 @@ jQuery(() => {
   updater = createUpdater(ctx, showUpdateSettings);
   botUpdater = createBotUpdater(ctx, showUpdateSettings, isGenerating);
   mountUi();
+  mountTouhouMissionPopup();
+  mountTouhouRelationshipPopup();
+  registerTouhouSkillCards(ctx().messageFormatter, () => hasName(ctx(), TOUHOU_NAME), () => cfg.touhouSkin);
   panel.dataset.decoration = progressStore.get().equipped;
   bindEvents();
   setTimeout(() => void updater.check(), 3000);

@@ -109,6 +109,8 @@
 #bc-panel .rail-status button { color: inherit; background: transparent; border: 0; padding: 0 5px; font: 20px/28px system-ui; cursor: pointer; }
 #bc-panel[data-profile="hsr"][data-skin^="hsr-"].at-home .bc-head,
 #bc-panel[data-profile="hsr"][data-skin^="hsr-"] .bc-head [data-act="close"] { display: none; }
+#bc-panel[data-profile="hsr"][data-skin^="hsr-"].bc-phone-page .rail-status { display: none; }
+#bc-panel[data-profile="hsr"][data-skin^="hsr-"].bc-phone-page .bc-head [data-act="close"] { display: grid; }
 #bc-panel[data-profile="hsr"][data-skin^="hsr-"].hsr-locked {
   background: linear-gradient(#13132178,transparent 50%,#15102275), var(--rail-lock-wall) center / cover no-repeat, var(--bc-bg2);
 }
@@ -206,10 +208,13 @@
 #bc-panel[data-skin="hsr-herta"] .hsr-lock time { font-family: Georgia,serif; font-weight: 400; }
 #bc-panel[data-skin="hsr-herta"] .rail-story-card:first-child { align-self: stretch; margin-right: 14px; }
 #bc-panel[data-skin="hsr-herta"] .rail-story-card:last-child { margin-left: 14px; }
-#bc-panel .rail-effect { position: absolute; inset: 0; pointer-events: none; z-index: 10; opacity: 0; transform-origin: var(--fx-x) var(--fx-y); }
-#bc-panel[data-skin="hsr-march"] .rail-effect { background: radial-gradient(ellipse at var(--fx-x) var(--fx-y),#fff 0,#fff0fa99 23%,transparent 72%); }
-#bc-panel[data-skin="hsr-stelle"] .rail-effect { background: linear-gradient(146deg,transparent 32%,#98ebff35 39%,#dbfaffbd 40%,transparent 41% 46%,#f5d48b99 46.3%,transparent 47%); }
-#bc-panel[data-skin="hsr-herta"] .rail-effect { background: repeating-conic-gradient(from 22deg at var(--fx-x) var(--fx-y),#f6d4ff5c 0deg,transparent 8deg 42deg,#e6c38770 44deg,transparent 45deg); mask-image: radial-gradient(circle at var(--fx-x) var(--fx-y),black,transparent 60%); }
+#bc-panel .rail-effect {
+  position: absolute; left: var(--fx-x); top: var(--fx-y);
+  width: 44px; height: 44px; margin: -22px 0 0 -22px;
+  border: 1px solid var(--bc-accent); border-radius: 50%;
+  box-shadow: 0 0 8px var(--bc-glow);
+  pointer-events: none; z-index: 10; opacity: 0;
+}
 #bc-panel[data-profile="hsr"] .bc-skin[data-pack^="hsr-"] { flex-basis: 142px; border-radius: 16px 6px; }
 #bc-panel .bc-skin[data-pack^="hsr-"] .bc-skn { flex-basis: 55px; padding: 5px 10px; background: var(--pack-base); border-top: 1px solid #ffffff32; color: var(--pack-ink); }
 #bc-panel .bc-skin[data-pack^="hsr-"] .bc-skn b { font: 600 17px/1.1 Georgia,serif; }

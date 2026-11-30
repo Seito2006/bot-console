@@ -1,0 +1,34 @@
+#bc-panel:not([data-profile="hi3"]) .bc-skin-dock [data-tab="social"] { display: none; }
+
+#bc-panel .bc-social { display: grid; gap: 10px; padding-bottom: 10px; }
+#bc-panel .bc-social > button { justify-self: start; }
+#bc-panel .bc-social-post,
+#bc-panel .bc-social-compose {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--bc-line);
+  border-radius: 14px;
+  background: var(--bc-card);
+  color: var(--bc-ink);
+}
+#bc-panel .bc-social-post header { display: flex; align-items: center; gap: 9px; }
+#bc-panel .bc-social-post header div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+#bc-panel .bc-social-post header .bcp-av { width: 34px; height: 34px; }
+#bc-panel .bc-social-post header small { display: block; color: var(--bc-dim); }
+#bc-panel .bc-social-post p { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+#bc-panel .bc-social-reply {
+  padding: 3px 0; color: var(--bc-accent); background: none; font: inherit; border: 0; cursor: pointer;
+}
+#bc-panel .bc-social-reply:hover { text-decoration: underline; }
+#bc-panel .bc-social-compose { display: grid; gap: 8px; }
+#bc-panel .bc-social-compose textarea {
+  width: 100%; min-height: 68px; padding: 10px; box-sizing: border-box; resize: vertical;
+  border: 1px solid var(--bc-line); border-radius: 9px; background: var(--bc-input); color: var(--bc-ink); font: inherit;
+}
+#bc-panel .bc-social-compose button { justify-self: end; }
+#bc-panel .rail-social-icon {
+  display: grid; place-items: center; box-sizing: border-box; width: clamp(38px, 13cqw, 56px);
+  aspect-ratio: 1; border: 1px solid var(--bc-accent); border-radius: 24%;
+  color: var(--bc-accent); background: linear-gradient(145deg, var(--hsr-surface), var(--bc-head1));
+  font-size: 20px;
+}

@@ -62,7 +62,11 @@ export async function fetchModels(a, signal) {
   if (a.provider === 'custom' && !baseOf(a)) throw new Error('ใส่ Base URL ก่อน');
   if (a.provider !== 'custom' && !String(a.key || '').trim()) throw new Error('ใส่ API Key ก่อน');
   const url = a.provider === 'google' ? `${GOOGLE_BASE}/models?pageSize=1000` : `${baseOf(a)}/models`;
-  const res = await http(url, { headers: headers(a), signal });
+  const requestHeaders = headers(a);
+  if (a.provider === 'custom' && /^https:\/\/[^/]+\.ngrok-free\.(?:app|dev)\//i.test(url)) {
+    requestHeaders['ngrok-skip-browser-warning'] = '1';
+  }
+  const res = await http(url, { headers: requestHeaders, signal });
   if (!res.ok) throw await errorOf(res);
   const j = await res.json();
   let arr = Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : Array.isArray(j?.models) ? j.models : [];

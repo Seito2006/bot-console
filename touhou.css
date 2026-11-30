@@ -1,0 +1,505 @@
+:is(#bc-panel, #bc-fab, #bc-notify, #bc-api-drawer)[data-profile="touhou"][data-skin^="touhou-"] {
+  --bc-bg: var(--th-bg); --bc-bg2: var(--th-bg); --bc-card: var(--th-card);
+  --bc-input: var(--th-input); --bc-ink: var(--th-ink); --bc-dim: var(--th-dim);
+  --bc-accent: var(--th-accent); --bc-accent2: var(--th-accent2);
+  --bc-on: var(--th-on); --bc-hot: var(--th-accent); --bc-hot2: var(--th-accent2);
+  --bc-head1: var(--th-card); --bc-head2: var(--th-bg); --bc-head-ink: var(--th-ink);
+  --bc-line: color-mix(in srgb, var(--th-accent) 42%, transparent);
+  --bc-gridc: transparent; --bc-wash: transparent; --bc-scan: transparent;
+  --bc-ghost: color-mix(in srgb, var(--th-accent) 12%, var(--th-bg));
+  --bc-glow: color-mix(in srgb, var(--th-accent) 30%, transparent);
+  --bc-veilx: linear-gradient(color-mix(in srgb,var(--th-bg) 94%,transparent),var(--th-bg));
+  --th-bg:#fff5ef; --th-card:#fffaf6; --th-input:#ffffff; --th-ink:#49191f; --th-dim:#79515a;
+  --th-accent:#a6223c; --th-accent2:#d74452; --th-on:#fff9f7; --th-emblem:#fff0e4;
+  --bc-up:#17644d; --bc-down:#9a1e39;
+}
+:is(#bc-panel, #bc-fab, #bc-notify, #bc-api-drawer)[data-profile="touhou"][data-skin="touhou-marisa"] {
+  --th-bg:#191520; --th-card:#292033; --th-input:#1e1829; --th-ink:#fff1d4; --th-dim:#d0bdcd;
+  --th-accent:#ffcb78; --th-accent2:#dc91dc; --th-on:#1c1124; --th-emblem:#ffe7aa;
+}
+:is(#bc-panel, #bc-fab, #bc-notify, #bc-api-drawer)[data-profile="touhou"][data-skin="touhou-cirno"] {
+  --th-bg:#102a4c; --th-card:#16365d; --th-input:#0f2746; --th-ink:#edfbff; --th-dim:#b7d9ee;
+  --th-accent:#9ee8ff; --th-accent2:#71aaf7; --th-on:#102747; --th-emblem:#dbf8ff;
+}
+:is(#bc-panel, #bc-fab, #bc-notify, #bc-api-drawer)[data-profile="touhou"][data-skin="touhou-yukari"] {
+  --th-bg:#170e20; --th-card:#28172f; --th-input:#1b1025; --th-ink:#ffedf8; --th-dim:#dbc0d7;
+  --th-accent:#ff7895; --th-accent2:#b989dd; --th-on:#250c23; --th-emblem:#ff607d;
+}
+:is(#bc-panel, #bc-fab, #bc-notify, #bc-api-drawer)[data-profile="touhou"][data-skin="touhou-sakuya"] {
+  --th-bg:#19202e; --th-card:#292f3e; --th-input:#1d2431; --th-ink:#fff5ec; --th-dim:#d4c9c4;
+  --th-accent:#d9e5f4; --th-accent2:#dbaf88; --th-on:#172338; --th-emblem:#fff2d9;
+}
+:is(#bc-panel, #bc-notify)[data-profile="touhou"]:not([data-skin="touhou-reimu"]) {
+  --bc-up:#8ef4bd; --bc-down:#ff9caf;
+}
+#bc-panel[data-profile="touhou"] .th-lessons { display:grid; gap:7px; margin-top:9px; }
+#bc-panel[data-profile="touhou"] .th-lesson {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 8px;
+  padding:7px 8px; border:1px solid var(--bc-line); border-radius:8px;
+  background:var(--th-input); overflow-wrap:anywhere;
+}
+#bc-panel[data-profile="touhou"] .th-lesson > div { min-width:0; flex:1 1 120px; }
+#bc-panel[data-profile="touhou"] .th-lesson p { margin:3px 0 0; font-size:11px; color:var(--th-dim); }
+#bc-panel[data-profile="touhou"] .th-lesson button { flex:none; }
+#bc-fab[data-profile="touhou"] .bc-hex img,
+#bc-panel[data-profile="touhou"] .bc-skin-dock button[hidden] { display:none; }
+#bc-panel[data-profile="touhou"] .bc-tile .bc-v { min-width:0; overflow-wrap:anywhere; }
+/* Case materials are also used inside apps so the shell, controls and dock match. */
+#bc-panel[data-profile="touhou"] {
+  --case:#74202b; --foil:#ddb67f; --edge:#481d27; --rim:22px; --inner:8px;
+  --grain:repeating-linear-gradient(40deg,transparent 0 7px,#c68d6a25 7px 8px);
+  --bc-font:'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;
+  --bc-font-head:Georgia,'Noto Serif Thai',serif; --bc-r:var(--inner);
+  --bc-chip:none; --bc-rp:var(--rim);
+  border:2px solid var(--edge); border-radius:var(--rim); padding:5px;
+  background:var(--grain),var(--case);
+  box-shadow:inset 0 0 0 1px var(--foil), inset 0 0 0 3px var(--case),0 8px 24px #170c1845;
+}
+#bc-panel.at-home.has-wall[data-profile="touhou"] {background:var(--grain),var(--case)}
+#bc-panel[data-profile="touhou"]::before,#bc-panel[data-profile="touhou"]::after {content:none}
+#bc-panel[data-profile="touhou"] .bc-scan {display:none}
+#bc-panel[data-profile="touhou"] .bc-head {
+  flex:none; min-height:43px; padding:2px 5px 2px 12px; gap:9px;
+  border-radius:calc(var(--rim) - 7px) calc(var(--rim) - 7px) 0 0;
+  background:var(--grain),var(--case); color:#fff7e9; border:1px solid var(--foil);
+}
+#bc-panel[data-profile="touhou"] .bc-head b {font:600 16px/1.18 Georgia,'Leelawadee UI',serif;letter-spacing:.03em;text-shadow:none}
+#bc-panel[data-profile="touhou"] .bc-head::after {
+  position:static;order:1;width:auto;flex:0 1 50px;height:5px;border-block:1px solid var(--foil);
+  background:none;opacity:.65;
+}
+#bc-panel[data-profile="touhou"] .bc-head [data-act="close"] {order:2}
+#bc-panel[data-profile="touhou"] .bc-head .bc-ico {color:inherit;min-width:38px;min-height:38px}
+#bc-panel[data-profile="touhou"] .bc-dot {
+  width:15px;height:15px;clip-path:none;display:block;border:1px solid var(--foil);border-radius:50%;transform:none;
+  background:radial-gradient(circle at 50% 25%,var(--case) 0 10%,var(--foil) 12% 27%,transparent 29%),
+    radial-gradient(circle at 50% 75%,var(--foil) 0 10%,var(--case) 12% 27%,transparent 29%),
+    linear-gradient(90deg,var(--foil) 50%,var(--case) 50%);box-shadow:none;
+}
+#bc-panel[data-profile="touhou"] #bc-body {min-height:0;background:var(--th-bg);border-inline:1px solid var(--foil)}
+#bc-panel.at-home[data-profile="touhou"] #bc-body {border-bottom:1px solid var(--foil);border-radius:0 0 calc(var(--rim) - 7px) calc(var(--rim) - 7px);padding:0;container-type:inline-size}
+#bc-panel[data-profile="touhou"] .th-home {
+  display:flex;min-height:100%;gap:0;padding:0;color:var(--th-ink);background:var(--th-bg);
+}
+#bc-panel[data-profile="touhou"] .th-picture {
+  position:relative;flex:1 0 auto;min-height:clamp(164px,60cqw,285px);
+  background:var(--bc-wall) var(--focus,50% 90%) / cover no-repeat,var(--th-bg);
+  border-bottom:3px double var(--foil);
+}
+#bc-panel[data-profile="touhou"].custom-wall .th-picture {background-position:center}
+#bc-panel[data-profile="touhou"] .th-picture::before {content:"";position:absolute;inset:7px;border:1px solid #fff6d68a;pointer-events:none}
+#bc-panel[data-profile="touhou"] .th-sign {
+  position:absolute;top:0;right:15px;width:33px;height:51px;display:grid;place-items:center;
+  background:var(--case);color:var(--foil);border-inline:2px double var(--foil);
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 87%,0 100%);
+}
+#bc-panel[data-profile="touhou"] .th-glyph,#bc-fab[data-profile="touhou"] .th-glyph {
+  display:block;width:26px;height:26px;pointer-events:none;
+}
+#bc-panel[data-profile="touhou"] .th-caption {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 10px;
+  padding:12px 15px 8px;position:relative;background:var(--th-card);border-bottom:1px solid var(--bc-line);
+}
+#bc-panel[data-profile="touhou"] .th-name small {font:600 11px/1.4 'Yu Mincho','MS Mincho',serif;letter-spacing:.21em;color:var(--th-accent)}
+#bc-panel[data-profile="touhou"] .th-name h2 {margin:2px 0 0;font:600 clamp(21px,7cqw,32px)/1.02 Georgia,serif;color:var(--th-ink);overflow-wrap:anywhere}
+#bc-panel[data-profile="touhou"] .th-time {text-align:end;max-width:24cqw;overflow-wrap:anywhere}
+#bc-panel[data-profile="touhou"] .th-time strong {display:block;font:500 clamp(19px,6.8cqw,27px)/1 Georgia,serif;font-variant-numeric:tabular-nums}
+#bc-panel[data-profile="touhou"] .th-time small {display:block;margin-top:3px;font-size:10px;color:var(--th-dim)}
+#bc-panel[data-profile="touhou"] .th-caption p {grid-column:1/-1;display:flex;align-items:baseline;gap:6px;margin:3px 0 0;color:var(--th-dim);font-size:11px;overflow-wrap:anywhere}
+#bc-panel[data-profile="touhou"] .th-caption p i {font-size:9px}
+#bc-panel[data-profile="touhou"] .th-apps {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;padding:10px;align-content:start}
+#bc-panel[data-profile="touhou"] .th-apps .bc-app {
+  grid-column:span 3;align-items:center;justify-content:center;gap:4px;
+  min-height:48px;min-width:0;padding:3px 1px;color:var(--th-ink);border:1px solid transparent;
+}
+#bc-panel[data-profile="touhou"] .th-apps .bc-app:where(:nth-child(n+5)) {grid-column:span 4}
+#bc-panel[data-profile="touhou"] .th-apps .bc-ai {
+  width:39px;height:39px;color:var(--th-accent);background:var(--th-card);
+  border:1px solid var(--bc-line);clip-path:none;box-shadow:none;
+}
+#bc-panel.at-home[data-profile="touhou"] .th-apps .bc-al {
+  color:var(--th-ink);font:600 11px/1.4 var(--bc-font);white-space:normal;
+  overflow-wrap:anywhere;text-shadow:none;letter-spacing:0;
+}
+#bc-panel[data-profile="touhou"] .th-apps .bc-app:hover .bc-ai {color:var(--th-on);background:var(--th-accent)}
+#bc-panel[data-profile="touhou"] :is(.bc-app,.bc-skin-dock button):focus-visible {outline:2px solid var(--th-accent);outline-offset:-2px}
+#bc-panel[data-profile="touhou"] .th-apps .bc-badge {z-index:1;inset:1px 2px auto auto}
+#bc-panel[data-profile="touhou"] :is(.bc-card,.bc-row,.bc-tile,.bc-skill,.bcp-row,.th-lesson){
+  border-radius:var(--inner);border:1px solid var(--bc-line);background:var(--th-card);
+}
+#bc-panel[data-profile="touhou"] .bc-card::after,#bc-panel[data-profile="touhou"] .bc-card::before {content:none}
+#bc-panel[data-profile="touhou"] .bc-sec::before {width:8px;height:8px;transform:rotate(45deg);background:var(--th-accent);box-shadow:none}
+#bc-panel[data-profile="touhou"] :is(.bc-btn,.bc-segb,.bc-input,.bc-port,.bc-hexi){clip-path:none;border-radius:var(--inner)}
+#bc-panel[data-profile="touhou"] .bc-skin-dock:not([hidden]) {
+  border:1px solid var(--foil);border-radius:0 0 calc(var(--rim) - 7px) calc(var(--rim) - 7px);
+  gap:1px;padding:2px;background:var(--grain),var(--case);
+}
+#bc-panel[data-profile="touhou"] .bc-skin-dock button {flex:1 1 0;min-width:32px;color:#fff6e8}
+#bc-panel[data-profile="touhou"] .bc-skin-dock button[aria-current] {color:var(--case);background:var(--foil);border-color:transparent;border-radius:var(--inner)}
+#bc-panel[data-profile="touhou"] .bc-skin-dock .th-glyph {width:22px;height:22px}
+#bc-panel[data-profile="touhou"] .bc-skin-dock button i,#bc-fab[data-profile="touhou"] .bc-hex i {display:none}
+#bc-panel:not([data-profile="touhou"]) .bc-skin-dock .th-glyph,#bc-fab:not([data-profile="touhou"]) .th-launch-seal {display:none}
+#bc-fab[data-profile="touhou"] .th-launch-seal {position:relative;display:grid;place-items:center;color:var(--th-accent)}
+#bc-panel[data-profile="touhou"] .bc-skth img {object-position:var(--focus)}
+#bc-panel[data-profile="touhou"] .bc-skin::before {content:none}
+#bc-panel[data-profile="touhou"] .bc-skn {flex-basis:34px;background:var(--case);color:white}
+
+
+/* Shrine lacquer, hanging ofuda and the folds of a paper amulet. */
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] {--rim:15px;--inner:2px;--grain:repeating-linear-gradient(45deg,transparent 0 7px,#f6d99b24 7px 8px)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"],#bc-panel [data-pack="touhou-reimu"],#bc-panel img[src$="/touhou/reimu.jpg"] {--focus:41% 91%}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .th-caption {border-inline-start:5px solid #b62c3c;background:linear-gradient(95deg,#fff9eb,#f7e5d2)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .th-sign {background:#a32c39;color:#fff2d5;right:13px;transform:rotate(4deg);transform-origin:top}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .th-apps {background:repeating-linear-gradient(0deg,transparent 0 3px,#ab795508 3px 4px),#fff4e6}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .th-apps .bc-ai {
+  height:42px;width:31px;border:3px double #ac4149;border-radius:1px;color:#992739;background:#fffdf0;
+  box-shadow:2px 2px #a840472c;
+}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .th-apps .bc-app:nth-child(n+5) {flex-direction:row;gap:4px;border-top:1px solid #b96e5d63}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .th-apps .bc-app:nth-child(n+5) .bc-ai {width:23px;height:28px;border-width:1px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .th-apps .bc-app:nth-child(n+5) svg {width:20px;height:20px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .bc-card {border-inline-start:3px solid #a62e40}
+
+/* Marisa's brass-bound cabinet: star chart, dark wood, and labeled drawers. */
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] {
+  --case:#342433;--edge:#211824;--foil:#edc681;--rim:25px;--inner:6px;
+  --grain:repeating-linear-gradient(98deg,transparent 0 7px,#cc9c6430 8px,transparent 10px 14px);
+  --th-bg:#211b24;--th-card:#362c34;
+}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"],#bc-panel [data-pack="touhou-marisa"],#bc-panel img[src$="/touhou/marisa.jpg"] {--focus:44% 96%}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .th-sign {inset:12px auto auto 13px;width:42px;height:42px;border:3px double var(--foil);border-radius:50%;clip-path:none;transform:rotate(-12deg)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .th-picture::before {border-radius:70px 4px 30px 4px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .th-caption {background:radial-gradient(circle at 65% 22%,#fff4c2 0 1px,transparent 2px),radial-gradient(circle at 73% 39%,#d9b079 0 1px,transparent 2px),linear-gradient(112deg,#30252c,#201b2a);border-bottom:3px double #8a6f50}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .th-name h2 {font-style:italic}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .th-apps {grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;background:var(--grain),#201a20}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .th-apps .bc-app {grid-column:span 2;border:1px solid #846a4c;border-radius:6px 6px 3px 3px;background:linear-gradient(#3d323a,#33262b);gap:2px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .th-apps .bc-ai {height:28px;width:36px;border:0;color:#f4ce8e;background:transparent}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .th-apps .bc-app:last-child {grid-column:1/-1;flex-direction:row;min-height:44px;border-style:double;border-width:3px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .bc-card {border-block-start:3px double #977549}
+
+/* Cirno's cut-glass case and offset honeycomb of ice crystals. */
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] {
+  --case:#174464;--edge:#224d6c;--foil:#b9f2ff;--rim:14px;--inner:3px 11px;
+  --th-bg:#def3f8;--th-card:#f4fdff;--th-input:#fff;--th-ink:#133650;--th-dim:#375f70;--th-accent:#176288;--th-on:white;
+  --bc-up:#17644d;--bc-down:#98304a;
+  --grain:repeating-linear-gradient(126deg,transparent 0 12px,#a1ebff55 12px 13px,transparent 13px 20px);
+}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"],#bc-panel [data-pack="touhou-cirno"],#bc-panel img[src$="/touhou/cirno.jpg"] {--focus:72% 48%}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .th-picture::before {inset:8px;border:1px solid #d3fcff;clip-path:polygon(0 0,35% 0,0 31%,0 100%,100% 100%,100% 63%,72% 100%,0 100%)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .th-sign {left:11px;right:auto;clip-path:polygon(0 0,100% 0,100% 66%,50% 100%,0 66%);background:#d8f8ff;color:#126291}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .th-caption {border-bottom:0;background:linear-gradient(153deg,#f4feff 60%,#cde8f7 60%,#e3f7fc 83%);padding-bottom:5px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .th-apps {grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;background:linear-gradient(#effaff,#c2e3f0)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .th-apps .bc-app {grid-column:span 2}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .th-apps .bc-app:nth-child(5){grid-column:2/span 2}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .th-apps .bc-ai {clip-path:polygon(50% 0,96% 24%,96% 75%,50% 100%,4% 75%,4% 24%);border:0;color:#134769;background:conic-gradient(from 35deg,#a7d9ef,#edfaff,#80bfdc,#d2edfa,#a7d9ef)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .bc-card {border-block-end:3px solid #a0d6e9}
+
+/* Yukari's slit pupils and reversed crescent seams. */
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] {
+  --case:#27132c;--edge:#230e2a;--foil:#ce8baf;--rim:27px;--inner:13px 3px;
+  --grain:radial-gradient(ellipse 9px 3px at center,#ff8b9f 0 19%,#792547 25% 55%,transparent 68%) 0 0/27px 13px;
+}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"],#bc-panel [data-pack="touhou-yukari"],#bc-panel img[src$="/touhou/yukari.jpg"] {--focus:57% 65%}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .bc-head {background:linear-gradient(105deg,#301931 60%,#401e43)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-picture::before {inset:8px;border-color:#f3c8ff85;border-radius:28px 0 28px 0}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-sign {inset:12px 13px auto auto;clip-path:none;border:1px solid #ba678e;border-radius:85% 14%;width:54px;height:27px;background:#210f25;color:#ff6884;transform:rotate(-7deg)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-caption {border-block:1px solid #795174;background:linear-gradient(110deg,#381a3d,#1b1226);border-radius:0 0 36px 0;padding-inline-start:18px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-apps {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;background:radial-gradient(ellipse at 50% 0,#2c1735,transparent 80%)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-apps .bc-app {grid-column:span 1;flex-direction:row;justify-content:flex-start;gap:7px;padding:2px 7px;min-height:44px;background:#301b35;border:1px solid #784263;border-radius:20px 3px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-apps .bc-app:nth-child(even) {border-radius:3px 20px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-apps .bc-ai {width:32px;height:27px;border-radius:70% 12%;color:#ff9bb1;background:#200d22;border-color:#a84268}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-apps .bc-ai svg {width:21px;height:21px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .th-apps .bc-app:last-child {grid-column:1/-1;justify-content:center;background:transparent}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .bc-card {border-color:#774260;border-radius:18px 3px}
+
+/* Sakuya's silver watch case, porcelain dial and engraved tea service. */
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] {
+  --case:#29374b;--edge:#263144;--foil:#ddcdb6;--rim:31px;--inner:10px;
+  --th-bg:#eee9df;--th-ink:#29374b;--th-card:#faf7f0;--th-dim:#536273;--th-input:#fffdf7;--th-accent:#425673;--th-on:white;
+  --bc-up:#17644d;--bc-down:#98304a;
+  --grain:repeating-linear-gradient(135deg,transparent 0 3px,#ddd2bc30 3px 4px);
+}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"],#bc-panel [data-pack="touhou-sakuya"],#bc-panel img[src$="/touhou/sakuya.jpg"] {--focus:66% 39%}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-picture::before {border:3px double #fff1d9b8;border-radius:38px 38px 3px 3px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-sign {inset:12px 14px auto auto;width:35px;height:35px;border:3px double #d6be9c;clip-path:none;border-radius:50%;background:#283548;color:#fff2d7}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-caption {grid-template-columns:62px minmax(0,1fr);align-items:center;background:linear-gradient(120deg,#f9f6ee,#e9e4db)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-name {grid-column:2;grid-row:1}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-time {grid-column:1;grid-row:1;border:3px double #8b7e75;border-radius:50%;width:60px;height:60px;max-width:100%;display:grid;align-content:center;justify-items:center;text-align:center;background:#fffcf2}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-time strong {font-size:17px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-time small {max-width:48px;line-height:1.1;font-size:8px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-apps {gap:3px;background:#ede8de}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-apps .bc-app {border-block-end:1px solid #b5aea1}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-apps .bc-ai {height:35px;width:35px;border:3px double #a69b8b;border-radius:50%;color:#334862;background:#fbf7ed}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-apps .bc-app:nth-child(n+5) {flex-direction:row}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .th-apps .bc-app:nth-child(n+5) .bc-ai {background:none;border:0;width:22px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .bc-card {border:3px double #bbb2a8}
+
+#bc-panel[data-profile="touhou"] img[src*="/themes/touhou/"] {object-position:var(--focus,center)}
+@container (max-width:305px) {
+  #bc-panel[data-profile="touhou"] .th-apps {padding:7px 5px;column-gap:2px}
+  #bc-panel[data-profile="touhou"] .th-caption {padding-inline:9px}
+  #bc-panel[data-profile="touhou"] .th-apps .bc-al {font-size:10.5px}
+}
+
+#bc-panel:not([data-profile="touhou"]) .th-dock-sign {display:none}
+
+/* Reserve enough of each original painting to keep its subject in the shortest viewport. */
+#bc-panel[data-skin="touhou-reimu"] .th-picture {min-height:max(175px,85cqw)}
+#bc-panel[data-skin="touhou-marisa"] .th-picture {min-height:max(175px,83cqw)}
+#bc-panel[data-skin="touhou-cirno"] .th-picture {min-height:max(175px,102cqw)}
+#bc-panel[data-skin="touhou-yukari"] .th-picture {min-height:max(175px,81cqw)}
+#bc-panel[data-skin="touhou-sakuya"] .th-picture {min-height:max(175px,77cqw)}
+
+
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] {--page-pattern:repeating-linear-gradient(0deg,transparent 0 6px,#a65d420b 6px 7px);--rule:3px double #b87978;--bubble:2px 9px 2px 2px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] {--page-pattern:radial-gradient(circle at 7px 9px,#d6b57a42 0 1px,transparent 1.5px) 0 0/34px 38px;--rule:3px double #9b7f57;--bubble:10px 10px 3px 10px}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] {--page-pattern:repeating-linear-gradient(125deg,transparent 0 23px,#639ec825 23px 24px,transparent 24px 64px);--rule:2px solid #7db7d1;--bubble:2px 14px 3px 14px;--th-accent2:#246c93}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] {--page-pattern:radial-gradient(ellipse at 100% 10%,#46244880,transparent 52%);--rule:1px solid #bb658d;--bubble:17px 3px;--th-accent2:#ca8add}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] {--page-pattern:repeating-linear-gradient(90deg,transparent 0 14px,#998c7520 14px 15px,transparent 15px 18px);--rule:3px double #a79a84;--bubble:13px 13px 3px 13px;--th-accent2:#576276}
+#bc-panel[data-profile="touhou"]:not(.at-home) #bc-body {background:var(--page-pattern),var(--th-bg)}
+#bc-panel[data-profile="touhou"] :is(.bc-wallet,.bc-hero,.bcp-bar,.bcp-comp) {border-block:var(--rule);background:var(--th-card)}
+#bc-panel[data-profile="touhou"] :is(.bc-btn,.bc-wallet,.bc-hero,.bcp-ta) {border-radius:var(--inner)}
+#bc-panel[data-profile="touhou"] .bcp-m .bcp-b {border-radius:var(--bubble)}
+#bc-panel[data-profile="touhou"] :is(.bc-btn:not(.ghost),.bcp-send,.bcp-m.me .bcp-b) {background:var(--th-accent);color:var(--th-on)}
+#bc-panel[data-skin="touhou-cirno"] .bc-sec::before {clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);height:15px;transform:none}
+#bc-panel[data-skin="touhou-yukari"] .bc-sec::before {width:17px;border-radius:80% 10%;transform:rotate(-8deg);background:radial-gradient(circle,#fff3dc 0 12%,#191023 15% 23%,#ff668e 26% 58%,#922c52 61%)}
+#bc-panel[data-skin="touhou-sakuya"] .bc-sec::before {border:2px double #88795d;border-radius:50%;height:10px;width:10px;background:#f8f3e7}
+#bc-panel[data-skin="touhou-marisa"] .bc-sec::before {width:13px;height:13px;transform:none;clip-path:polygon(50% 0,62% 35%,100% 39%,71% 64%,79% 100%,50% 79%,20% 100%,28% 64%,0 39%,38% 35%)}
+
+
+#bc-panel[data-profile="touhou"][data-skin="touhou-reimu"] .bc-head::after {height:7px;background:repeating-linear-gradient(118deg,transparent 0 4px,var(--foil) 5px 7px,transparent 8px 11px)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-marisa"] .bc-head::after {height:11px;border:0;background:radial-gradient(circle at 10% 70%,var(--foil) 1.5px,transparent 2px),radial-gradient(circle at 46% 23%,var(--foil) 1px,transparent 2px),radial-gradient(circle at 83% 55%,var(--foil) 2px,transparent 3px)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-cirno"] .bc-head::after {height:11px;border:0;background:repeating-linear-gradient(120deg,transparent 0 5px,var(--foil) 5px 7px);clip-path:polygon(0 30%,100% 0,90% 70%,5% 100%)}
+#bc-panel[data-profile="touhou"][data-skin="touhou-yukari"] .bc-head::after {flex-basis:37px;height:12px;border:1px solid #e187a3;border-radius:85% 14%;rotate:-6deg;opacity:1;background:radial-gradient(ellipse 5px 6px,#200d1b 30%,#ff718f 38% 70%,#8d2a50 75% 98%,transparent) #1b0e20}
+#bc-panel[data-profile="touhou"][data-skin="touhou-sakuya"] .bc-head::after {height:8px;border-top:0;background:repeating-linear-gradient(90deg,var(--foil) 0 1px,transparent 1px 5px)}
+
+
+.th-mission-popup {
+  box-sizing:border-box;
+  width:min(430px,calc(100% - 22px));
+  max-height:calc(100dvh - 24px);
+  padding:0;
+  border:1px solid #bd8b63;
+  border-radius:4px 18px 4px 18px;
+  background:#fff6e6;
+  color:#3b2734;
+  font:14px/1.5 'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;
+  box-shadow:0 16px 54px #130a21a6;
+  overflow:auto;
+  overflow-wrap:anywhere;
+}
+.th-mission-popup::backdrop {background:#171125b8}
+.th-mission-popup > header {
+  padding:15px 19px 16px;
+  border-bottom:3px double #d9a87c;
+  background:linear-gradient(108deg,#782b42,#482337 73%,#29304c);
+  color:#fff0d9;
+}
+.th-mission-popup > header span {font-size:11px;color:#f4ce9d}
+.th-mission-popup h2 {margin:4px 0 0;color:#fff6e7;font-size:clamp(17px,5vw,24px);line-height:1.25}
+.th-mission-popup .th-mission-body {padding:12px 19px}
+.th-mission-objective {margin:0;white-space:pre-wrap}
+.th-mission-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:6px 10px;margin:12px 0 0}
+.th-mission-details:empty {display:none}
+.th-mission-details > div {padding:4px 8px;border-inline-start:2px solid #b16c68;background:#c89b771c;min-width:0}
+.th-mission-details dt {font-size:10px;color:#8c4559;font-weight:700}
+.th-mission-details dd {margin:2px 0 0}
+.th-mission-popup > footer {display:flex;flex-wrap:wrap;gap:6px;padding:11px 13px;background:#eee0c9;border-top:1px solid #d8b9a1}
+.th-mission-popup button {
+  flex:1 0 max-content;
+  min-height:44px;
+  padding:5px 9px;
+  border:1px solid #a47969;
+  border-radius:3px 9px 3px 9px;
+  background:#fff6e6;color:#672b42;
+  font:700 12px/1.4 'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;
+  cursor:pointer;
+}
+.th-mission-popup button[data-th-decision="accept"] {background:#862c47;color:#fff8ed;border-color:#862c47}
+.th-mission-popup button[data-th-decision="later"] {background:#29324b;color:#fff8ed;border-color:#29324b}
+.th-mission-popup button:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 2px #b97965;outline-offset:1px}
+#bc-panel[data-profile="touhou"] .th-mission-offer .th-mission-objective {margin-top:5px}
+#bc-panel[data-profile="touhou"] .th-mission-offer .th-mission-details {margin:8px 0}
+#bc-panel[data-profile="touhou"] .th-mission-offer .th-mission-details dt {color:var(--th-dim)}
+
+
+/* The popup follows the selected Touhou skin even with the phone console closed. */
+:is(.th-mission-popup,.th-relation-popup) {
+  --pop-paper:#fff5e5;--pop-ink:#472432;--pop-border:#b88663;--pop-accent:#822d44;--pop-head:#6f263c;--pop-tail:#422139;
+  --pop-light:#fff5e8;--pop-trim:#f2c28d;--pop-wash:#f0dfca;--pop-soft:#72404b;
+}
+:is(.th-mission-popup,.th-relation-popup)[data-skin="touhou-marisa"] {
+  --pop-paper:#2c2430;--pop-ink:#fff0cf;--pop-border:#a48656;--pop-accent:#765331;--pop-head:#372637;--pop-tail:#503346;
+  --pop-light:#fff2d6;--pop-trim:#f6cf90;--pop-wash:#403139;--pop-soft:#f0c892;
+}
+:is(.th-mission-popup,.th-relation-popup)[data-skin="touhou-cirno"] {
+  --pop-paper:#effaff;--pop-ink:#17384c;--pop-border:#62a0bb;--pop-accent:#155b83;--pop-head:#144d71;--pop-tail:#15384d;
+  --pop-light:#f1fdff;--pop-trim:#bdeeff;--pop-wash:#d7edf9;--pop-soft:#24526d;
+}
+:is(.th-mission-popup,.th-relation-popup)[data-skin="touhou-yukari"] {
+  --pop-paper:#261731;--pop-ink:#ffeafa;--pop-border:#ab668b;--pop-accent:#803c61;--pop-head:#422347;--pop-tail:#271633;
+  --pop-light:#fff0f7;--pop-trim:#ffacd2;--pop-wash:#3d2548;--pop-soft:#fac0dc;
+}
+:is(.th-mission-popup,.th-relation-popup)[data-skin="touhou-sakuya"] {
+  --pop-paper:#fbf5ed;--pop-ink:#283850;--pop-border:#9e8c76;--pop-accent:#41587b;--pop-head:#3b4c68;--pop-tail:#27354b;
+  --pop-light:#faf7ee;--pop-trim:#f1dbbb;--pop-wash:#e8e0d3;--pop-soft:#465b77;
+}
+:is(.th-mission-popup,.th-relation-popup) {
+  background:var(--pop-paper);color:var(--pop-ink);border-color:var(--pop-border);
+}
+:is(.th-mission-popup,.th-relation-popup) > header {
+  background:repeating-linear-gradient(130deg,transparent 0 11px,#ffffff0a 11px 12px),linear-gradient(106deg,var(--pop-head),var(--pop-tail));
+  color:var(--pop-light);border-bottom:3px double var(--pop-border);
+}
+.th-mission-popup > header {display:flex;align-items:center;gap:12px}
+.th-mission-popup > header .th-mission-source {color:var(--pop-trim);letter-spacing:.05em;font-weight:650}
+.th-mission-popup h2 {color:inherit;overflow-wrap:anywhere}
+.th-mission-popup .th-popup-seal {
+  width:39px;height:44px;flex:none;display:grid;place-items:center;background:var(--pop-tail);color:var(--pop-trim);
+  border:3px double var(--pop-border);border-radius:4px 12px 4px 12px;transform:rotate(-5deg);
+}
+.th-popup-seal svg {width:25px;height:25px}
+.th-mission-popup .th-mission-body {background:repeating-linear-gradient(0deg,transparent 0 5px,#a6825b0c 5px 6px)}
+.th-mission-popup .th-mission-details > div {border-color:var(--pop-border);background:var(--pop-wash)}
+.th-mission-popup .th-mission-details dt {color:var(--pop-soft)}
+.th-mission-popup > footer {background:var(--pop-wash);border-color:var(--pop-border)}
+.th-mission-popup button {display:flex;align-items:center;justify-content:center;gap:5px;color:var(--pop-ink);background:var(--pop-paper);border-color:var(--pop-border)}
+.th-mission-popup button[data-th-decision="accept"] {background:var(--pop-accent);border-color:var(--pop-accent);color:var(--pop-light)}
+.th-mission-popup button[data-th-decision="later"] {background:var(--pop-tail);border-color:var(--pop-tail);color:var(--pop-light)}
+.th-relation-popup {
+  box-sizing:border-box;position:fixed;z-index:2147483647;
+  inset: max(13px,env(safe-area-inset-top,0px)) max(13px,env(safe-area-inset-right,0px)) auto auto;
+  width:min(352px,calc(100vw - 26px));border:1px solid var(--pop-border);border-radius:4px 16px 4px 16px;
+  box-shadow:0 8px 26px #120c1a78;overflow:hidden;
+  font:13px/1.45 'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;
+}
+.th-relation-popup[hidden] {display:none}
+.th-relation-popup:not([hidden]) {animation:th-relation-arrive .2s ease-out}
+.th-relation-popup > header {padding:4px 8px 4px 13px;display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:700}
+.th-relation-popup > header span i {color:var(--pop-trim)}
+.th-relation-popup > header button {border:0;background:none;color:inherit;width:34px;height:34px;border-radius:7px;cursor:pointer}
+.th-relation-popup > header button:is(:hover,:focus-visible) {background:#ffffff27}
+.th-relation-status {padding:3px 11px;max-height:min(46vh,330px);overflow:auto}
+.th-relation-change {display:flex;align-items:center;gap:9px;padding:8px 0;min-width:0}
+.th-relation-change+.th-relation-change {border-top:1px solid var(--pop-border)}
+.th-relation-change .bcp-av {
+  position:relative;display:grid;place-items:center;overflow:hidden;flex:0 0 45px;height:45px;
+  border:1px solid var(--pop-border);border-radius:3px 12px 3px 12px;background:var(--pop-wash);
+}
+.th-relation-change img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%}
+.th-relation-text {min-width:0;overflow-wrap:anywhere}
+.th-relation-text > b {font-size:14px}
+.th-relation-stage {color:var(--pop-soft);font-size:11px}
+.th-relation-old {color:var(--pop-soft);font-size:10px}
+.th-bond-update {display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;margin-top:4px;font-size:12px;font-variant-numeric:tabular-nums}
+.th-relation-delta {padding:0 6px;border-radius:4px}
+.th-relation-delta.up {color:#145649;background:#d3eee3}
+.th-relation-delta.down {color:#86263b;background:#ffe0e6}
+@keyframes th-relation-arrive {from {opacity:0;transform:translateY(-8px)} to {opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce) {.th-relation-popup:not([hidden]) {animation:none}}
+
+
+/* /* The card exposes only the spell, caster and outcome. Escalation lives in the frame. */
+.mes_text :is(.custom-th-skill-card,.th-skill-card) {
+  --cast-paper:#26172b;--cast-tail:#110d1c;--cast-ink:#fff4e2;--cast-soft:#f2c8a0;
+  --cast-edge:#a57d71;--cast-fx:#d15e77;--cast-light:#ffd9ad;
+  position:relative;isolation:isolate;box-sizing:border-box;width:100%;max-width:546px;
+  margin:13px auto;padding:12px clamp(13px,4vw,20px);
+  border:1px solid color-mix(in srgb,var(--cast-edge) 70%,transparent);
+  border-inline-start:2px solid var(--cast-fx);border-radius:3px 17px 3px 17px;
+  overflow:hidden;overflow-wrap:anywhere;text-align:start;
+  font:13px/1.48 'Noto Sans Thai','Leelawadee UI',system-ui,sans-serif;color:var(--cast-ink);
+  background:linear-gradient(110deg,var(--cast-paper),var(--cast-tail));
+  box-shadow:0 4px 14px #0d0a1759;
+}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-skin="touhou-cirno"] {
+  --cast-paper:#13283c;--cast-tail:#0c192a;--cast-edge:#6ea9ca;--cast-ink:#eefcff;--cast-soft:#bdeaff;--cast-light:#d7faff;
+}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-skin="touhou-sakuya"] {
+  --cast-paper:#263348;--cast-tail:#131a2c;--cast-edge:#aba28d;--cast-soft:#f0dfbf;--cast-light:#eaf1ff;
+}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-skin="touhou-marisa"] {
+  --cast-paper:#291a35;--cast-tail:#140d22;--cast-edge:#ba9154;--cast-soft:#f9dfa6;--cast-light:#ffe09f;
+}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-skin="touhou-yukari"] {
+  --cast-paper:#311731;--cast-tail:#160c23;--cast-edge:#b77b9e;--cast-soft:#f5cade;--cast-light:#ffd1ea;
+}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-kind="danmaku"] {--cast-fx:#e1a751}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-kind="ability"] {--cast-fx:#9a9de7}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-kind="support"] {--cast-fx:#65dccd}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-kind="drill"] {--cast-fx:#cc9f68}
+.mes_text :is(.custom-th-skill-body,.th-skill-body) {position:relative;z-index:1;min-width:0}
+.mes_text :is(.custom-th-skill-name,.th-skill-name) {
+  display:block;color:var(--cast-ink);font:700 clamp(17px,5.2vw,26px)/1.12 Georgia,'Noto Sans Thai',serif;
+}
+.mes_text :is(.custom-th-skill-caster,.th-skill-caster) {
+  display:block;margin-top:4px;color:var(--cast-soft);font-size:11px;font-weight:650;
+}
+.mes_text :is(.custom-th-skill-effect,.th-skill-effect) {
+  margin-top:7px;padding-top:6px;color:var(--cast-ink);font-size:12px;
+  background:linear-gradient(90deg,var(--cast-edge),transparent 75%) left top/100% 1px no-repeat;
+}
+.mes_text :is(.custom-th-skill-ornament,.th-skill-ornament),
+.mes_text :is(.custom-th-skill-sweep,.th-skill-sweep) {position:absolute;z-index:0;pointer-events:none;display:none}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-tier="2"] {
+  border-color:var(--cast-edge);border-inline-start-color:var(--cast-fx);
+  background:radial-gradient(ellipse at 98% 15%,color-mix(in srgb,var(--cast-fx) 23%,transparent),transparent 68%),
+    linear-gradient(110deg,var(--cast-paper),var(--cast-tail));
+}
+.mes_text [data-th-tier="2"] :is(.custom-th-skill-ornament,.th-skill-ornament) {
+  display:block;right:0;top:7px;width:34%;height:14px;
+  background:repeating-linear-gradient(128deg,transparent 0 9px,var(--cast-fx) 9px 10px,transparent 10px 15px);
+  mask-image:linear-gradient(90deg,transparent,var(--cast-light));opacity:.64;
+}
+.mes_text :is(.custom-th-skill-card,.th-skill-card):is([data-th-tier="3"],[data-th-tier="4"]) {
+  --cast-halo:color-mix(in srgb,var(--cast-fx) 37%,transparent);
+  padding-block:15px;border-radius:6px 23px 6px 23px;border-color:var(--cast-fx);
+  background:radial-gradient(ellipse at 91% 36%,var(--cast-halo),transparent 65%),
+    linear-gradient(105deg,var(--cast-paper),var(--cast-tail));
+  box-shadow:inset 0 0 0 3px #1a0c21a6,0 4px 21px var(--cast-halo);
+}
+.mes_text :is([data-th-tier="3"],[data-th-tier="4"]) :is(.custom-th-skill-ornament,.th-skill-ornament) {
+  display:block;right:0;top:4px;width:150px;height:150px;opacity:.59;border-radius:50%;
+  border:1px solid var(--cast-light);outline:1px dashed var(--cast-fx);outline-offset:-12px;
+  background:repeating-radial-gradient(circle,transparent 0 14px,var(--cast-halo) 15px 16px,transparent 17px 25px);
+  mask-image:linear-gradient(110deg,transparent 16%,black 60%);
+}
+.mes_text :is([data-th-tier="3"],[data-th-tier="4"]) :is(.custom-th-skill-sweep,.th-skill-sweep) {
+  display:block;inset:0;opacity:0;background:linear-gradient(110deg,transparent 39%,var(--cast-halo) 51%,transparent 66%);
+  background-size:210% 100%;background-repeat:no-repeat;
+}
+.mes_text :is(.custom-th-skill-card,.th-skill-card)[data-th-tier="4"] {
+  --cast-halo:color-mix(in srgb,var(--cast-fx) 60%,transparent);
+  padding-block:18px;border:3px double var(--cast-light);
+  background:
+    radial-gradient(ellipse at 87% 33%,var(--cast-halo),transparent 57%),
+    radial-gradient(ellipse at 38% 126%,color-mix(in srgb,var(--cast-fx) 39%,transparent),transparent 58%),
+    linear-gradient(110deg,var(--cast-paper),var(--cast-tail));
+  box-shadow:inset 0 0 11px var(--cast-halo),0 0 16px var(--cast-halo),0 5px 27px #090510;
+}
+.mes_text [data-th-tier="4"] :is(.custom-th-skill-ornament,.th-skill-ornament) {
+  right:0;top:50%;transform:translateY(-50%);width:168px;height:168px;opacity:.83;
+  box-shadow:0 0 14px var(--cast-halo),inset 0 0 26px var(--cast-halo);
+  background:
+    radial-gradient(circle at 76% 30%,var(--cast-light) 0 2px,transparent 3px),
+    radial-gradient(circle at 38% 26%,var(--cast-light) 0 1px,transparent 2px),
+    radial-gradient(circle at 90% 60%,var(--cast-light) 0 1px,transparent 2px),
+    radial-gradient(circle at 58% 75%,var(--cast-light) 0 1.5px,transparent 3px),
+    repeating-conic-gradient(from 14deg,var(--cast-halo) 0 1deg,transparent 2deg 14deg);
+}
+.mes_text [data-th-tier="4"] :is(.custom-th-skill-ornament,.th-skill-ornament)::after {
+  content:"";position:absolute;top:22%;left:46%;width:35px;height:35px;
+  background:var(--cast-light);filter:drop-shadow(0 0 5px var(--cast-light));
+  clip-path:polygon(50% 0,58% 41%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 41%);
+}
+.mes_text [data-th-tier="4"] :is(.custom-th-skill-name,.th-skill-name) {
+  text-shadow:0 1px 7px var(--cast-fx);font-size:clamp(19px,6vw,31px);
+}
+@keyframes th-cast-sweep {
+  from {opacity:0;background-position:right center}
+  32% {opacity:.78}
+  to {opacity:0;background-position:left center}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .mes_text :is([data-th-tier="3"],[data-th-tier="4"]) :is(.custom-th-skill-sweep,.th-skill-sweep) {animation:th-cast-sweep .8s ease-out 1 both}
+}
