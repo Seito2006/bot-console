@@ -145,8 +145,10 @@
 #bc-panel[data-profile="hsr"][data-skin^="hsr-"] .hsr-hero { margin-bottom: 12px; background: var(--hsr-surface); color: var(--bc-ink); }
 #bc-panel[data-profile="hsr"][data-skin^="hsr-"] .hsr-hero :is(.hsr-person p,.hsr-story p) { color: var(--bc-ink); }
 #bc-panel[data-profile="hsr"][data-skin^="hsr-"] .hsr-story { background: transparent; }
-#bc-fab[data-profile="hsr"][data-skin^="hsr-"] .bc-hsr-icon,
-#bc-fab[data-profile="hsr"][data-skin^="hsr-"] .bc-hsr-icon img { clip-path: none; border-radius: 25%; }
+#bc-fab[data-profile="hsr"] {--bc-fab-face:#302638;--bc-fab-mark:#fff3d6;--bc-fab-rim:#edcd8b}
+#bc-fab[data-skin="hsr-stelle"] {--bc-fab-face:#14273d;--bc-fab-mark:#d9faff;--bc-fab-rim:#b2e7f5}
+#bc-fab[data-skin="hsr-march"] {--bc-fab-face:#3b234f;--bc-fab-mark:#fff3fa;--bc-fab-rim:#efc3ed}
+#bc-fab[data-skin="hsr-herta"] {--bc-fab-face:#33214c;--bc-fab-mark:#f3e0ff;--bc-fab-rim:#d6b2f1}
 
 /* Character stationery carries through from the lock screen to the two-cell widget. */
 #bc-panel .rail-tools { align-items: center; justify-content: space-between; padding: 2px 4px 4px; }
@@ -234,10 +236,3 @@
 #bc-panel.bc-previewing :is(.bc-head,.bc-homebar,.rail-status) button { visibility: hidden; }
 #bc-panel[data-profile="hsr"] .bc-skins .bc-skn { flex-basis: 36px; }
 #bc-panel .bc-skin[data-pack^="hsr-"] .rail-pack-icons { bottom: 42px; }
-#bc-fab :is(.bc-hex,.bc-hsr-icon), #bc-fab[data-profile="hsr"][data-skin^="hsr-"] .bc-hsr-icon {
-  border-radius: 50%; clip-path: circle(50%); background: var(--bc-bg2);
-}
-#bc-fab :is(.bc-hex,.bc-hsr-icon)::before { display: none; }
-#bc-fab :is(.bc-hex,.bc-hsr-icon) img, #bc-fab[data-profile="hsr"][data-skin^="hsr-"] .bc-hsr-icon img {
-  inset: 0; width: 100%; height: 100%; clip-path: circle(50%); border-radius: 50%;
-}

@@ -43,16 +43,17 @@
 #bc-fab :is(.bc-hex, .bc-hsr-icon) {
   position: absolute; inset: 0; display: grid; place-items: center;
   clip-path: circle(50% at 50% 50%);
-  background: linear-gradient(135deg, var(--bc-accent), var(--bc-accent2));
-  color: var(--bc-accent); font-size: calc(var(--bc-fab-size) * .34);
+  border: 2px solid var(--bc-fab-rim, #a1d8f2); border-radius: 50%;
+  background: var(--bc-fab-face, #152437);
+  color: var(--bc-fab-mark, #f0fbff); font-size: calc(var(--bc-fab-size) * .42);
 }
-#bc-fab :is(.bc-hex, .bc-hsr-icon)::before { content: ''; position: absolute; inset: 2.5px; clip-path: circle(50% at 50% 50%); background: var(--bc-bg2); }
+#bc-fab :is(.bc-hex, .bc-hsr-icon)::before { position: absolute; }
 #bc-fab :is(.bc-hex, .bc-hsr-icon) i { position: relative; }
 #bc-fab:not([data-profile="hsr"]) .bc-hsr-icon,
 #bc-fab[data-profile="hsr"] .bc-hex { display: none; }
 #bc-fab img {
-  position: absolute; inset: 2.5px; width: calc(100% - 5px); height: calc(100% - 5px);
-  object-fit: cover; clip-path: circle(50% at 50% 50%); pointer-events: none; -webkit-user-drag: none;
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; border-radius: inherit; pointer-events: none; -webkit-user-drag: none;
 }
 #bc-fab:active { transform: scale(.94); }
 #bc-fab.snap { transition: left .22s ease, top .22s ease, transform .12s; }

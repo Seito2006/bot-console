@@ -139,7 +139,13 @@
 #bc-panel[data-profile="touhou"] .bc-skin-dock .th-glyph {width:22px;height:22px}
 #bc-panel[data-profile="touhou"] .bc-skin-dock button i,#bc-fab[data-profile="touhou"] .bc-hex i {display:none}
 #bc-panel:not([data-profile="touhou"]) .bc-skin-dock .th-glyph,#bc-fab:not([data-profile="touhou"]) .th-launch-seal {display:none}
-#bc-fab[data-profile="touhou"] .th-launch-seal {position:relative;display:grid;place-items:center;color:var(--th-accent)}
+#bc-fab[data-profile="touhou"] {--bc-fab-face:#801f35;--bc-fab-mark:#fff4e0;--bc-fab-rim:#ffa194}
+#bc-fab[data-skin="touhou-marisa"] {--bc-fab-face:#30203c;--bc-fab-mark:#ffe2a1;--bc-fab-rim:#d6a5d8}
+#bc-fab[data-skin="touhou-cirno"] {--bc-fab-face:#133c66;--bc-fab-mark:#e7faff;--bc-fab-rim:#a5eaff}
+#bc-fab[data-skin="touhou-yukari"] {--bc-fab-face:#361831;--bc-fab-mark:#ffb0c3;--bc-fab-rim:#ec8aa2}
+#bc-fab[data-skin="touhou-sakuya"] {--bc-fab-face:#2a354b;--bc-fab-mark:#fff0d8;--bc-fab-rim:#e4c3a0}
+#bc-fab[data-profile="touhou"] .th-launch-seal {position:relative;display:grid;place-items:center;color:inherit}
+#bc-fab[data-profile="touhou"] .th-launch-seal svg {width:calc(var(--bc-fab-size) * .64);height:calc(var(--bc-fab-size) * .64);stroke-width:2.2}
 #bc-panel[data-profile="touhou"] .bc-skth img {object-position:var(--focus)}
 #bc-panel[data-profile="touhou"] .bc-skin::before {content:none}
 #bc-panel[data-profile="touhou"] .bc-skn {flex-basis:34px;background:var(--case);color:white}
