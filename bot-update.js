@@ -7,7 +7,7 @@ const visibleVersion = card => card.data ? card.data.character_version : card.ch
 const trackedVersion = card => card.data?.extensions?.bot_console?.cardVersion;
 
 function compareVersion(card, candidate) {
-  const version = candidate.folder === 'hsr' ? visibleVersion(card) : trackedVersion(card) ?? visibleVersion(card);
+  const version = ['hsr', 'touhou'].includes(candidate.folder) ? visibleVersion(card) : trackedVersion(card) ?? visibleVersion(card);
   const current = versionParts(version), incoming = versionParts(candidate.version);
   if (!current || !incoming) return -1;
   return current[0] - incoming[0] || current[1] - incoming[1] || current[2] - incoming[2];
@@ -15,7 +15,7 @@ function compareVersion(card, candidate) {
 
 function installed(card, candidate) {
   const comparison = compareVersion(card, candidate);
-  if (comparison !== 0) return comparison > 0;
+  if (comparison !== 0 || candidate.folder === 'touhou') return comparison >= 0;
   return hasCardContent(card, candidate);
 }
 
@@ -71,7 +71,7 @@ async function bundledConfig() {
   return (Array.isArray(value) ? value : [value]).filter(config =>
     typeof config?.name === 'string' && config.name.trim() && versionParts(config.version) &&
     typeof config.file === 'string' && safeFilename.test(config.file) && !config.file.startsWith('.') &&
-    (config.folder === undefined || config.folder === 'hi3' || config.folder === 'hsr'));
+    (config.folder === undefined || ['hi3', 'hsr', 'touhou'].includes(config.folder)));
 }
 
 const bundledUrl = (name, folder) => new URL(`./bots/${folder ? folder + '/' : ''}${encodeURIComponent(name)}`, import.meta.url);
@@ -310,7 +310,7 @@ export function createBotUpdater(context, onChange, generating) {
         const matches = (c.characters || []).filter(card => nameKey(cardName(card)) === nameKey(config.name));
         const selected = matches.length === 1 ? matches[0] : matches.find(card => card.avatar === active);
         const avatar = selected?.avatar;
-        if (!selected) return { detail: matches.length ? 'เปิดแชทของการ์ด HSR ใบที่ต้องการอัปเดต' : 'ไม่พบการ์ด HSR ในคลังตัวละคร' };
+        if (!selected) return { detail: matches.length ? 'เปิดแชทของการ์ด ' + config.name + ' ใบที่ต้องการอัปเดต' : 'ไม่พบการ์ด ' + config.name + ' ในคลังตัวละคร' };
         if (typeof avatar !== 'string' || !editableAvatar(avatar)) return { detail: 'อ่านไฟล์การ์ดที่เลือกไม่ได้' };
         if (!folder && !config.lorebookControls && installed(selected, config)) return {};
         const current = await getCard(avatar);
@@ -333,6 +333,7 @@ export function createBotUpdater(context, onChange, generating) {
               return { offer: { ...config, avatar, repairVersion, repairLorebook, repairTags, repairEmbedded, repairLibraryTags, repairRegex } };
             }
           }
+          if (config.folder !== 'hsr') return { detail: 'การ์ด ' + config.name + ' เป็นรุ่นล่าสุดหรือใหม่กว่าแล้ว' };
           return { detail: compareVersion(current, config) > 0
             ? 'การ์ด HSR เป็นรุ่นใหม่กว่าชุดอัปเดตที่มี'
             : 'การ์ด HSR เป็นรุ่นล่าสุดแล้ว เปิดหน้าสร้างตัวละครเพื่อเลือกผู้บุกเบิก' };

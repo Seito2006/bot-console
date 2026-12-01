@@ -34,9 +34,11 @@ import {
 } from './touhou.js';
 import { touhouLocalBoard, touhouMissionDetails, touhouPendingMissions } from './touhou-missions.js';
 import { registerTouhouSkillCards } from './touhou-skills.js';
+import { registerTouhouHeaders } from './touhou-headers.js';
 import { collectTouhouRelationshipChanges, touhouRelationshipChangeHtml } from './touhou-relationships.js';
 
 const EXT_ID = 'bot_console';
+let refreshTouhouHeaders;
 const TOP_KEY = 'bc_fab_top';
 const CFG_KEY = 'bc_settings';
 const POS_KEY = 'bc_fab_pos';
@@ -336,6 +338,7 @@ function rebuild() {
   updateVisibility();
   syncTouhouMissionPopup();
   showTouhouRelationshipChanges();
+  refreshTouhouHeaders?.();
 }
 
 function mergeCustomMission(state, meta) {
@@ -1135,7 +1138,7 @@ function syncAutoUi() {
   b.querySelector('span').textContent = autoBusy ? 'กำลังคิด…' : 'ลองให้ตัดสินใจตอนนี้';
 }
 
-const shopCatalog = (profile, shop) => catalog(profile, { ...shop, story: cur?.stock });
+const shopCatalog = (profile, shop, includeArchived = false) => catalog(profile, { ...shop, story: cur?.stock }, includeArchived);
 function shopShelf(shop) {
   const items = shopCatalog(cur.profile, shop);
   const location = cur.state.player?.location;
@@ -1196,11 +1199,11 @@ function buyItem(id) {
 
 function itemById(id) {
   const meta = getMeta();
-  return shopCatalog(cur.profile, meta.shop).find((i) => i.id === id) || { id, name: cur.bag.names[id] || id, price: 0 };
+  return shopCatalog(cur.profile, meta.shop, true).find((i) => i.id === id) || { id, name: cur.bag.names[id] || id, price: 0 };
 }
 
 function itemEffectChips(item) {
-  return [['hp', 'HP'], ['corr', 'Corruption'], ['bond', 'Bond']]
+  return [['hp', 'HP'], ['stamina', 'Stamina'], ['corr', 'Corruption'], ['bond', 'Bond']]
     .filter(([key]) => item[key])
     .map(([key, label]) => `<span class="bc-chip">${label} ${item[key] > 0 ? '+' : ''}${esc(item[key])}</span>`)
     .join('');
@@ -1212,7 +1215,7 @@ function useItem(id) {
   const item = itemById(id);
   const p = cur.state.player || {};
   const fx = [];
-  for (const [key, label] of [['hp', 'HP'], ['corr', 'Corruption']]) {
+  for (const [key, label] of [['hp', 'HP'], ['stamina', 'Stamina'], ['corr', 'Corruption']]) {
     if (!item[key]) continue;
     const next = applyBar(p[key], item[key]);
     if (next) { setPlayer(meta, key, next); fx.push(`${label} ${item[key] > 0 ? '+' : ''}${item[key]}`); }
@@ -1234,7 +1237,7 @@ function giveItem(id, who) {
   const r = cur.state.rel[relKey];
   const max = Number(r?.max) || Number(cur.profile.bondMax) || 100;
   const bond = Number(r?.bond) || 0;
-  const next = Math.min(max, bond + giftBond(item));
+  const next = Math.max(0, Math.min(max, bond + giftBond(item)));
   adjustBag(meta, item, -1);
   setBond(meta, relKey, r, next, next - bond);
   const here = hereStatus(relKey).here;
@@ -1243,7 +1246,7 @@ function giveItem(id, who) {
   rebuild();
   render();
   saveNow();
-  toast('success', `มอบ ${item.name} ให้ ${relKey} แล้ว (Bond +${next - bond})`);
+  toast('success', `มอบ ${item.name} ให้ ${relKey} แล้ว (Bond ${next - bond >= 0 ? '+' : ''}${next - bond})`);
   if (!here && !isTouhou()) requestReply(relKey, 'gift', item.name);
 }
 
@@ -1313,6 +1316,11 @@ function viewShop() {
       <input class="bc-input" data-f="name" placeholder="ชื่อสินค้า" value="${esc(it?.name || '')}">
       <input class="bc-input" data-f="price" type="number" inputmode="numeric" min="0" placeholder="ราคา (${esc(cu)})" value="${it ? esc(it.price) : ''}">
       <input class="bc-input" data-f="desc" placeholder="รายละเอียด (ไม่ใส่ก็ได้)" value="${esc(it?.desc || '')}">
+      <label>ประเภทไอเทม <input class="bc-input" data-f="cat" list="bc-shop-types" placeholder="เลือกหรือพิมพ์ประเภท" value="${esc(it?.cat || '')}"></label>
+      <label>พลังชีวิต (HP) <input class="bc-input" data-f="hp" type="number" step="1" placeholder="เช่น 20" value="${esc(it?.hp ?? '')}"></label>
+      <label>ความอึด (Stamina) <input class="bc-input" data-f="stamina" type="number" step="1" placeholder="เช่น 10" value="${esc(it?.stamina ?? '')}"></label>
+      <label>Bond เมื่อมอบเป็นของขวัญ <input class="bc-input" data-f="bond" type="number" step="1" placeholder="เช่น 30" value="${esc(it?.bond ?? '')}"></label>
+      ${!isTouhou() ? `<label>Corruption <input class="bc-input" data-f="corr" type="number" step="1" placeholder="เช่น -20" value="${esc(it?.corr ?? '')}"></label>` : ''}
       <div class="bc-btns"><button class="bc-btn" data-primary data-act="saveItem" data-id="${it ? esc(it.id) : ''}">${it ? 'บันทึก' : 'เพิ่มสินค้า'}</button>
       <button class="bc-btn ghost" data-act="cancelForm">ยกเลิก</button></div></div>`;
 
@@ -1332,7 +1340,10 @@ function viewShop() {
   };
 
   const cats = [...new Set(items.map((i) => i.cat || 'อื่นๆ'))];
-  const activeCategory = shopForm && shopForm !== '@new' ? 'ของที่เพิ่มเอง' : cats.includes(shopCategory) ? shopCategory : '';
+  const editedItem = shopForm && items.find(item => item.id === shopForm);
+  const activeCategory = editedItem ? editedItem.cat : cats.includes(shopCategory) ? shopCategory : '';
+  const types = [...new Set(['ของขวัญ', 'เวชภัณฑ์', 'เสบียง', 'ของใช้', ...cats])];
+  const typeOptions = '<datalist id="bc-shop-types">' + types.map(type => '<option value="' + esc(type) + '"></option>').join('') + '</datalist>';
   const filter = `<select class="bc-input bc-sel" data-act="shopCategory" aria-label="หมวดสินค้า">
     <option value="">ทุกหมวด</option>${cats.map((cat) => `<option value="${esc(cat)}"${cat === activeCategory ? ' selected' : ''}>${esc(cat)}</option>`).join('')}</select>`;
   const shelves = cats.filter((cat) => !activeCategory || cat === activeCategory)
@@ -1350,7 +1361,7 @@ function viewShop() {
     <div class="bc-sec"><span>${esc(shopName || 'สินค้า')}</span><em class="bc-count">${items.length}</em><i class="bc-fill"></i>
       <button class="bc-btn sm" data-act="itemNew"><i class="fa-solid fa-plus"></i>เพิ่ม</button></div>
     ${shopName && location ? `<div class="bc-cat"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc(location)}</div>` : ''}
-    ${filter}${shopForm === '@new' ? form(null) : ''}${shelves}
+    ${typeOptions}${filter}${shopForm === '@new' ? form(null) : ''}${shelves}
     ${cur.journey ? '' : viewBag()}${history}`;
 }
 
@@ -2716,12 +2727,14 @@ function updateActions() {
   const { status } = updater.get();
   const bots = botUpdater.get();
   const hsr = cur.journey && bots.find(bot => bot.folder === 'hsr');
+  const touhou = isTouhou() && bots.find(bot => bot.folder === 'touhou');
   const available = ['available', 'installed', 'failed', 'forbidden'].includes(status);
   return `<div class="bc-btns bc-update-links">
     ${available ? '<button type="button" class="bc-btn sm" data-act="checkUpdate">อัปเดตส่วนเสริม</button>' : ''}
     ${cur.journey ? `<button type="button" class="bc-btn sm ghost" data-act="checkHsrCard">
       ${hsr ? 'อัปเดตการ์ด HSR · ' + esc(hsr.version) : 'ตรวจสอบอัปเดตการ์ด HSR'}</button>` : ''}
-    ${(cur.journey ? [] : bots.filter(bot => bot.folder !== 'hsr')).map(bot => `<button type="button" class="bc-btn sm ghost" data-act="botUpdate" data-avatar="${esc(bot.avatar)}">
+    ${isTouhou() ? `<button type="button" class="bc-btn sm ghost" data-act="checkTouhouCard">${touhou ? 'อัปเดตการ์ด Touhou · ' + esc(touhou.version) : 'ตรวจสอบอัปเดตการ์ด Touhou'}</button>` : ''}
+    ${(cur.journey ? [] : bots.filter(bot => bot.folder !== 'hsr' && bot.folder !== 'touhou')).map(bot => `<button type="button" class="bc-btn sm ghost" data-act="botUpdate" data-avatar="${esc(bot.avatar)}">
       อัปเดตบอท · ${esc(bot.name)}</button>`).join('')}</div>`;
 }
 
@@ -2967,6 +2980,7 @@ function paintConsoleClock() {
 }
 
 function render() {
+  refreshTouhouHeaders?.();
   if (!panel) return;
   const body = $('#bc-body');
   const preview = open && cur ? skinPreview : null;
@@ -3924,6 +3938,9 @@ function mountUi() {
       case 'checkHsrCard':
         void botUpdater.check('hsr').then(detail => { if (detail) toast('info', detail); });
         break;
+      case 'checkTouhouCard':
+        void botUpdater.check('touhou').then(detail => { if (detail) toast('info', detail); });
+        break;
       case 'botUpdate': botUpdater.open(t.dataset.avatar); break;
       case 'fabReset':
         fabPos = { x: 1, y: 0.4 };
@@ -4246,7 +4263,8 @@ function mountUi() {
       case 'itemEdit': shopForm = t.dataset.id; render(); break;
       case 'itemDel':
         if (meta && confirm('ลบสินค้านี้ออกจากร้าน? (ของที่ซื้อไปแล้วยังอยู่ในรายการของที่มี)')) {
-          meta.shop.custom = meta.shop.custom.filter((x) => x.id !== t.dataset.id);
+          const item = meta.shop.custom.find(entry => entry.id === t.dataset.id);
+          if (item) item.archived = true;
           shopForm = null;
           render();
           saveNow();
@@ -4255,15 +4273,22 @@ function mountUi() {
       case 'saveItem': {
         if (!meta) break;
         const box = t.closest('[data-form]');
-        const get = (f) => box.querySelector(`[data-f="${f}"]`).value.trim();
+        const get = (f) => box.querySelector('[data-f="' + f + '"]')?.value.trim() || '';
         const name = get('name');
         const price = Math.round(Number(get('price')));
         if (!name) { toast('warning', 'ใส่ชื่อสินค้าก่อน'); break; }
         if (!Number.isFinite(price) || price < 0) { toast('warning', 'ใส่ราคาเป็นตัวเลข'); break; }
         const id = t.dataset.id;
         const hit = id && meta.shop.custom.find((x) => x.id === id);
-        if (hit) { hit.name = name; hit.price = price; hit.desc = get('desc'); shopForm = null; }
-        else { meta.shop.custom.push({ id: newItemId(), name, price, desc: get('desc') }); shopForm = '@new'; }
+        const effects = Object.fromEntries(['hp', 'stamina', 'bond', 'corr'].map(key => [key, get(key) === '' ? undefined : Number(get(key))]));
+        if (Object.values(effects).some(value => value !== undefined && !Number.isSafeInteger(value))) {
+          toast('warning', 'ใส่คุณสมบัติไอเทมเป็นจำนวนเต็ม');
+          break;
+        }
+        const data = { name, price, cat: get('cat').slice(0, 60) || 'ของที่เพิ่มเอง', desc: get('desc'), ...effects };
+        if (hit) { Object.assign(hit, data); shopForm = null; }
+        else { meta.shop.custom.push({ id: newItemId(), ...data }); shopForm = '@new'; }
+        shopCategory = data.cat;
         applyPhoneCtx();
         render();
         saveNow();
@@ -4501,6 +4526,12 @@ jQuery(() => {
   mountTouhouMissionPopup();
   mountTouhouRelationshipPopup();
   registerTouhouSkillCards(ctx().messageFormatter, () => hasName(ctx(), TOUHOU_NAME), () => cfg.touhouSkin);
+  refreshTouhouHeaders = registerTouhouHeaders({
+    active: isTouhou,
+    chat: () => ctx().chat || [],
+    relation: relOf,
+    learned: () => getMeta()?.touhouLessons || {},
+  });
   panel.dataset.decoration = progressStore.get().equipped;
   bindEvents();
   setTimeout(() => void updater.check(), 3000);

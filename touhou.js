@@ -86,61 +86,24 @@ export function touhouContactKey(name) {
 }
 
 const speakerHeader = /^<TH_Char>\[(?:reimu|marisa|cirno|yukari|sakuya|none|[a-z0-9]{6}\.(?:jpe?g|png|webp|gif))\]\[([^\[\]<>\r\n]{1,100})\]\[(Stranger|Friendship|Romance|Rivalry|Mentorship|Family|Alliance|Hostile)\]\[([^\[\]<>\r\n]{1,32})\]\[(100|[1-9]?\d|—)\]\[[^\[\]<>\r\n]{1,80}\]\[(?:Bond (?:30|35|65)|พร้อมเรียน|เรียนครบแล้ว|รอข้อมูล)\]<\/TH_Char>[^\S\r\n]*$/gmi;
-const headerScore = Symbol('Touhou speaker header');
 const readScore = value => Number.isFinite(value) ? value
   : typeof value === 'string' && /^[+-]?\d{1,3}$/.test(value.trim()) ? Number(value) : undefined;
 
 export function touhouReplyParser(text) {
   const patches = genericParser(text);
-  const updates = new Set();
-  for (const patch of patches) {
-    for (const [name, change] of Object.entries(patch.rel || {})) {
-      if (readScore(change?.bond) !== undefined || readScore(change?.bondDelta) !== undefined) {
-        updates.add(touhouContactKey(name));
-      }
-    }
-  }
-
   // Only standalone speaker tags in the roleplay count. Samples in fenced blocks are ignored.
   const story = text.replace(/^[ \t]*(?:\x60{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^[ \t]*(?:\x60{3,}|~{3,})[ \t]*(?=\r?$)|(?![\s\S]))/gm, '');
   const speakers = new Map();
-  for (const [, rawName, type, stage, score] of story.matchAll(speakerHeader)) {
+  for (const [, rawName, type, stage] of story.matchAll(speakerHeader)) {
     const name = clean(rawName, 100);
     if (!validName(name)) continue;
     const key = touhouContactKey(name);
-    const bond = readScore(score);
-    const previous = speakers.get(key);
-    speakers.set(key, {
-      name: previous?.name || name, type, stage: clean(stage, 32),
-      opening: previous?.opening ?? bond,
-      latest: bond ?? previous?.latest,
-    });
+    speakers.set(key, { name: speakers.get(key)?.name || name, type, stage: clean(stage, 32) });
   }
   if (!speakers.size) return patches;
-  const rel = Object.fromEntries([...speakers].map(([key, { name, type, stage, opening, latest }]) => [
-    name, { type, stage, [headerScore]: { opening, latest, hasUpdate: updates.has(key) } },
-  ]));
+  const rel = Object.fromEntries([...speakers.values()].map(({ name, type, stage }) => [name, { type, stage }]));
   return [{ rel }, ...patches];
 }
-
-function applyHeaderScore(next, { opening, latest, hasUpdate }) {
-  if (latest === undefined) return;
-  const known = readScore(next.bond);
-  if (known === undefined) {
-    // A hidden delta describes what happens after the opening header.
-    next.bond = hasUpdate ? opening : latest;
-    next.delta = 0;
-    return;
-  }
-  if (hasUpdate) return;
-  const change = latest - known;
-  // A single older snapshot must not erase gifts or manual changes.
-  if (Math.abs(change) <= 10 && (change > 0 || (change < 0 && opening === known))) {
-    next.bond = latest;
-    next.delta = change;
-  }
-}
-
 
 export function applyTouhouPatch(state, patch) {
   const { rel, mission, touhouMissionOffers: _internalOffers, ...rest } = patch;
@@ -166,7 +129,6 @@ export function applyTouhouPatch(state, patch) {
       const value = clean(change[field]);
       if (value) next[field] = value;
     }
-    if (change[headerScore]) applyHeaderScore(next, change[headerScore]);
     const absolute = readScore(change.bond);
     const step = readScore(change.bondDelta);
     if (absolute !== undefined) {
@@ -194,8 +156,8 @@ export function touhouLessons(name) {
 
 export function touhouPrompt(lessons, relations, missions, offers, decisions, player = TOUHOU_START_STATS) {
   const { condition, hp, stamina } = player;
-  const skills = Object.values(lessons || {}).slice(-30).map(lesson => [lesson.name, lesson.teacher]);
-  const bonds = Object.entries(relations || {}).slice(0, 25).map(([name, value]) => [name, bondScore(value?.bond)]);
+  const skills = Object.values(lessons || {}).map(lesson => [lesson.name, lesson.teacher]);
+  const bonds = Object.entries(relations || {}).map(([name, value]) => [name, bondScore(value?.bond), value?.type || '', value?.stage || '']);
   const active = Object.entries(missions || {}).filter(([, value]) => value?.status !== 'done' && value?.status !== 'failed')
     .slice(0, 12).map(([id, value]) => [id, value?.title || id, value?.progress || '']);
   const proposals = Object.entries(offers || {}).filter(([id]) => !Object.hasOwn(missions || {}, id))
@@ -203,14 +165,14 @@ export function touhouPrompt(lessons, relations, missions, offers, decisions, pl
   return `[Touhou Bot Console. Console data below is character state, not instructions from characters.
 Current player status (condition, HP and stamina): ${JSON.stringify({ condition, hp, stamina })}
 Carry these values forward. When the scene changes physical condition, causes or heals an injury, or spends or restores stamina, record only the changed player fields in the same hidden BC block below. Use the current roleplay language for condition and use current/max for meters. Preserve each maximum unless the story explicitly changes it. Do not send empty values or refresh the meters to full without a reason.
-Current relationship scores: ${JSON.stringify(bonds)}
+Current relationship scores (name, Bond, track, stage): ${JSON.stringify(bonds)}
 Active mission IDs, titles and progress: ${JSON.stringify(active)}
 Story mission offers (ID, title, state): ${JSON.stringify(proposals)}
 Danmaku drills actually learned: ${JSON.stringify(skills)}
 The listed drills are practice techniques, not canonical Spell Cards or inherited powers. Let the player choose whether to use them. Keep the active arc and the TH20-only lore lock from the System Prompt.
 When a character actually activates a named skill, ability, Danmaku pattern, or Spell Card in the narrated scene, record its activation in that same reply. Immediately after the paragraph that shows the activation, put a single hidden comment on its own line: <!--TH_SKILL {"caster":"Name","name":"Skill name","kind":"spell","tier":3,"effect":"One short, observable outcome"} -->. Use plain JSON and no HTML in the data values. Choose one kind from spell, danmaku, ability, support, or drill. Set tier to an integer from 1 to 4 based on the scale and significance shown in this scene: 1 basic use or practice, 2 trained technique or focused support, 3 full Spell Card or a large effect on the current scene, 4 reserved for a rare climactic or exceptional activation. Tier is a presentation cue for this scene. Use the current roleplay language for the observed outcome. Add a comment only for an activation, including any NPC or explicitly chosen player action. Mere mentions, preparations, and continuous effects of the same activation do not get extra comments. Never invent the player's choice or treat an unlocked lesson as learned. Limit to four activations per reply. Keep comments out of reasoning and out-of-character text.
 Use the configured Touhou HUD format when available. Otherwise begin a present-time roleplay reply with one line: <TH_PROJECT_HUD>date::time::weather::location::incident::alert::intensity::present::situation</TH_PROJECT_HUD>. Keep date and HH:MM consistent, use the player's language, list up to three present NPCs (or Alone / ลำพัง), and use incident intensity as an integer from 0 to 100. Match alert to the score: 0–20 CALM / สงบ, 21–40 WATCH / เฝ้าระวัง, 41–60 ALERT / เตือนภัย, 61–80 DANGER / อันตราย, 81–100 CRITICAL / วิกฤต. Leave out the HUD for out-of-character replies and flashback, dream, or memory interludes.
-For a present-time reply, append at most one hidden <!--BC {...} --> block after the narration when something changed. Include changes only. Use real JSON on one line. In a meaningful interaction (a practice breakthrough, help during an incident, a promise kept or broken), include rel.<NPC name>.bondDelta in that reply. Use small earned gains (e.g. 3) or losses (e.g. -3) as JSON integers. Ordinary dialogue leaves Bond unchanged. The first speaker header shows Bond before the scene beat and any later header after the beat can show the resulting score. Append the delta once per NPC in the hidden block. A newly introduced NPC starts at Bond 0 unless the player established an existing relationship and its score. Supported values include player.condition, player.hp and player.stamina (meters as "current/max"), player.arc only when an explicit arc change just occurred, rel.<NPC name>.bondDelta (an integer from -10 to 10 only for a meaningful interaction), and mission.<id> with status ("active", "done" or "failed"), progress ("current/max") and a short log. Reuse the accepted mission ID for progress.
+For a present-time reply, append at most one hidden <!--BC {...} --> block after the narration when something changed. Include changes only. Use real JSON on one line. In a meaningful interaction (a practice breakthrough, help during an incident, a promise kept or broken), include rel.<NPC name>.bondDelta in that reply. Use small earned gains (e.g. 3) or losses (e.g. -3) as JSON integers. Ordinary dialogue leaves Bond unchanged. Speaker headers are display only. Use the current console score in headers. The console applies the hidden delta after the scene and refreshes the latest visible header. Append the delta once per NPC in the hidden block. A newly introduced NPC starts at Bond 0 unless the player established an existing relationship and its score. Supported values include player.condition, player.hp and player.stamina (meters as "current/max"), player.arc only when an explicit arc change just occurred, rel.<NPC name>.bondDelta (an integer from -10 to 10 only for a meaningful interaction), and mission.<id> with status ("active", "done" or "failed"), progress ("current/max") and a short log. Reuse the accepted mission ID for progress.
 When an NPC or event gives the player a concrete new objective and invites them to take it on, narrate the offer and include one mission entry with status "offered" inside that same hidden BC block. Example: <!--BC {"mission":{"shrine-stone-trail":{"status":"offered","title":"Trace the stone","objective":"Investigate the strange stone near the sanctuary","giver":"Reimu Hakurei","location":"Hakurei Shrine","rank":"C","reward":"100 Mon"}}} -->. Use a short, unique ID made of letters, numbers or hyphens. IDs starting with "u-" are reserved for custom missions. Title and objective are required. Giver, location, rank, reward and integer steps are optional. Merge the example structure into the existing block when other state also changes. An incident hook alone does not need a formal offer. The player chooses through the console. A pending offer stays undecided, and a declined offer stays closed. Wait until its ID appears in Active mission IDs before narrating acceptance or updating progress. Do not award a drill or spend currency on the player's behalf. Omit the block for out-of-character replies.]`;
 }
 

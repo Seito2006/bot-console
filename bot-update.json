@@ -14,12 +14,31 @@
     "folder": "hsr",
     "file": "Honkai Star Rail Rpg.json",
     "lorebook": "HSR LB.json",
-    "changes": ["เพิ่มตัวเลือก Caelus เข้ามาให้เลือก"],
-    "lorebookControls": ["DATE & Tracker", "Bond & Trust Controller", "Amber Era Calendar Controller"],
-    "requiredTags": ["Seito"],
+    "changes": [
+      "เพิ่มตัวเลือก Caelus เข้ามาให้เลือก"
+    ],
+    "lorebookControls": [
+      "DATE & Tracker",
+      "Bond & Trust Controller",
+      "Amber Era Calendar Controller"
+    ],
+    "requiredTags": [
+      "Seito"
+    ],
     "requiredRegex": {
       "Trailblaze Create": "name=\"trailblazer\"",
       "Trailblaze Dossier": "id=\"ui-trailblazer\""
     }
+  },
+  {
+    "name": "Touhou Project Rpg",
+    "version": "1.0.0",
+    "folder": "touhou",
+    "file": "Touhou Project Rpg.json",
+    "lorebook": "Touhou 20 Lorebook.json",
+    "changes": [
+      "เพิ่มระบบอัปเดตการ์ดและ Lorebook ของ Touhou ผ่าน Bot Console",
+      "ซิงก์คะแนน Bond และสถานะการเรียน Danmaku กับ Header"
+    ]
   }
 ]

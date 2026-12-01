@@ -1,3 +1,5 @@
+import { legacyGiftBond } from './features.js';
+
 export const DEFAULT_SHOP = {
   currency: { name: 'Coin', icon: 'fa-coins' },
   start: 1000,
@@ -54,12 +56,13 @@ export function ensureShop(meta) {
   return s;
 }
 
-export function catalog(profile, shop) {
+export function catalog(profile, shop, includeArchived = false) {
   const base = (profile?.shop || DEFAULT_SHOP).items || [];
+  const custom = (shop?.custom || []).filter(item => includeArchived || !item.archived);
   return [
     ...base.map((i) => ({ ...i, own: false })),
-    ...(shop?.custom || []).map((i) => ({ ...i, cat: 'ของที่เพิ่มเอง', own: true })),
-    ...(shop?.story || []).filter(item => ![...base, ...(shop.custom || [])].some(existing => itemKey(existing.name) === itemKey(item.name))),
+    ...custom.map(item => ({ ...item, cat: item.cat || 'ของที่เพิ่มเอง', own: true, bond: item.bond ?? legacyGiftBond(item.desc) })),
+    ...(shop?.story || []).filter(item => ![...base, ...custom].some(existing => itemKey(existing.name) === itemKey(item.name))),
   ];
 }
 

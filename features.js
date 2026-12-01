@@ -16,7 +16,15 @@ export function applyBar(raw, delta) {
   return `${Math.round(v)}/${max}`;
 }
 
-export const giftBond = (item) => (Number.isFinite(Number(item?.bond)) ? Number(item.bond) : 2);
+// Older custom items may have stored their Bond effect as text in the description.
+export function legacyGiftBond(description) {
+  const match = String(description ?? '').match(/\bBond\s*([+-])\s*(\d+)(?![\d.])/i);
+  if (!match) return undefined;
+  const amount = Number(match[1] + match[2]);
+  return Number.isSafeInteger(amount) ? amount : undefined;
+}
+
+export const giftBond = item => Number.isFinite(Number(item?.bond)) ? Number(item.bond) : 2;
 
 const BCA_RE = /<!--\s*BCA\b([\s\S]*?)-->/gi;
 
