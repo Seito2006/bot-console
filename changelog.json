@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.1.3",
+    "changes": [
+      "แก้ไขปัญหาสเตตัสไม่แสดงผล TH Project"
+    ]
+  },
+  {
     "version": "2.1.2",
     "changes": [
       "เพิ่มบอท Touhou Project RPG",

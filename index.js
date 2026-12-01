@@ -689,7 +689,7 @@ function applyTouhouPrompt(off = false) {
   const enabled = isTouhou() && !off && !['quiet', 'impersonate'].includes(generationType);
   const state = cur?.state;
   const meta = enabled ? getMeta() : null;
-  const text = enabled ? touhouPrompt(meta.touhouLessons, state.rel, state.mission, state.touhouMissionOffers, meta.touhouMissionChoices) : '';
+  const text = enabled ? touhouPrompt(meta.touhouLessons, state.rel, state.mission, state.touhouMissionOffers, meta.touhouMissionChoices, state.player) : '';
   c.setExtensionPrompt?.(EXT_ID + '_touhou', text,
     c.extension_prompt_types?.IN_CHAT ?? 1, 1, false, c.extension_prompt_roles?.SYSTEM ?? 0);
 }

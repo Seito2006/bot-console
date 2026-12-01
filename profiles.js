@@ -3,7 +3,7 @@ import { hi3Parser } from './adapters-hi3.js';
 import { applyHsrPatch, hsrParser } from './hsr.js';
 import { HSR_SHOP } from './hsr-shop.js';
 import { DEFAULT_SHOP } from './shop.js';
-import { TOUHOU_NAME, TOUHOU_SHOP, applyTouhouPatch, touhouDossierParser, touhouHudParser, touhouReplyParser } from './touhou.js';
+import { TOUHOU_NAME, TOUHOU_SHOP, TOUHOU_START_STATS, applyTouhouPatch, touhouDossierParser, touhouHudParser, touhouReplyParser } from './touhou.js';
 
 const SKY = {
   '--bc-bg': '#f3f9ff',
@@ -41,6 +41,7 @@ export const PROFILES = [
     label: 'Touhou Project',
     match: c => hasName(c, TOUHOU_NAME),
     shop: TOUHOU_SHOP,
+    defaults: { player: TOUHOU_START_STATS },
     playerFields: [
       { key: 'arc', label: 'ไทม์ไลน์ / ภาค' },
       { key: 'race', label: 'เผ่าพันธุ์' },
