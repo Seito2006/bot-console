@@ -24,7 +24,28 @@ export function legacyGiftBond(description) {
   return Number.isSafeInteger(amount) ? amount : undefined;
 }
 
-export const giftBond = item => Number.isFinite(Number(item?.bond)) ? Number(item.bond) : 2;
+const itemStats = [
+  { key: 'hp', name: 'HP', aliases: ['hp', 'health', 'พลังชีวิต', 'เลือด', 'พลังชีวิต (hp)'] },
+  { key: 'stamina', name: 'Stamina', aliases: ['stamina', 'ความอึด', 'ความอึด (stamina)'] },
+  { key: 'corr', name: 'Corruption', aliases: ['corruption', 'corr', 'การกัดกร่อน', 'ค่าการกัดกร่อน'] },
+  { key: 'bond', name: 'Bond', aliases: ['bond', 'ความสัมพันธ์', 'ค่าความสัมพันธ์', 'คะแนนความสัมพันธ์'] },
+];
+
+export const itemStatName = value => t(value).normalize('NFKC').replace(/\s+/g, ' ');
+export function itemStatKey(name) {
+  const normalized = itemStatName(name).toLowerCase();
+  return itemStats.find(stat => stat.aliases.includes(normalized))?.key ?? 'itemStat:' + normalized;
+}
+
+export function itemEffects(item) {
+  if (Array.isArray(item?.effects)) return item.effects.filter(effect => typeof effect?.name === 'string' && itemStatName(effect.name) && Number.isSafeInteger(effect.amount));
+  return itemStats.flatMap(({ key, name }) => {
+    const value = item?.[key];
+    return value != null && value !== '' && Number.isFinite(Number(value)) ? [{ name, amount: Number(value) }] : [];
+  });
+}
+
+export const giftBond = item => itemEffects(item).find(effect => itemStatKey(effect.name) === 'bond')?.amount ?? (Array.isArray(item?.effects) ? 0 : 2);
 
 const BCA_RE = /<!--\s*BCA\b([\s\S]*?)-->/gi;
 

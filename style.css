@@ -194,6 +194,12 @@
 #bc-panel .bc-card::before { left: -1px; top: -1px; border-top-width: 2px; border-left-width: 2px; }
 #bc-panel .bc-card::after { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; }
 #bc-panel .bc-card > .bc-input { display: block; width: 100%; margin-bottom: 7px; }
+#bc-panel .bc-item-type { display: grid; gap: 4px; }
+#bc-panel .bc-item-type > .bc-input { width: 100%; min-width: 0; }
+#bc-panel .bc-item-effects { min-width: 0; margin: 8px 0; padding: 8px; border: 1px solid var(--bc-line); }
+#bc-panel .bc-item-effects p { margin: 0 0 8px; }
+#bc-panel .bc-item-effect { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .65fr) auto; align-items: center; gap: 5px; margin-bottom: 6px; }
+#bc-panel .bc-item-effect .bc-input { width: 100%; min-width: 0; }
 #bc-panel .bc-relform { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bc-line); }
 #bc-panel .bc-relform > .bc-input { display: block; width: 100%; margin-bottom: 7px; }
 

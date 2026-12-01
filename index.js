@@ -7,7 +7,7 @@ import {
   ensureAuto, buildAutoPrompt, parseAuto, stripNoise,
 } from './phone.js';
 import {
-  eventsBlock, applyBar, giftBond, appointPrompt, parseAppts, apptKey, whenState, buildBoardPrompt, parseBoard,
+  eventsBlock, applyBar, giftBond, itemEffects, itemStatKey, itemStatName, appointPrompt, parseAppts, apptKey, whenState, buildBoardPrompt, parseBoard,
 } from './features.js';
 import { readTurns, syncTurnTexts, turnPrompt } from './roleplay.js';
 import { readSocial, socialPlayerTurn, socialPrompt, socialView } from './social.js';
@@ -1203,9 +1203,8 @@ function itemById(id) {
 }
 
 function itemEffectChips(item) {
-  return [['hp', 'HP'], ['stamina', 'Stamina'], ['corr', 'Corruption'], ['bond', 'Bond']]
-    .filter(([key]) => item[key])
-    .map(([key, label]) => `<span class="bc-chip">${label} ${item[key] > 0 ? '+' : ''}${esc(item[key])}</span>`)
+  return itemEffects(item).filter(effect => effect.amount)
+    .map(({ name, amount }) => `<span class="bc-chip">${esc(name)} ${amount > 0 ? '+' : ''}${esc(amount)}</span>`)
     .join('');
 }
 
@@ -1215,10 +1214,22 @@ function useItem(id) {
   const item = itemById(id);
   const p = cur.state.player || {};
   const fx = [];
-  for (const [key, label] of [['hp', 'HP'], ['stamina', 'Stamina'], ['corr', 'Corruption']]) {
-    if (!item[key]) continue;
-    const next = applyBar(p[key], item[key]);
-    if (next) { setPlayer(meta, key, next); fx.push(`${label} ${item[key] > 0 ? '+' : ''}${item[key]}`); }
+  for (const { name, amount } of itemEffects(item)) {
+    const slot = itemStatKey(name);
+    if (slot === 'bond' || !amount) continue;
+    const custom = slot.startsWith('itemStat:');
+    // Custom status names keep their original spelling in the player panel.
+    const key = custom ? Object.keys(p).find(key => key.toLowerCase() === slot.toLowerCase()) || 'itemStat:' + name : slot;
+    const raw = p[key];
+    const bar = parseBar(raw);
+    const numeric = raw != null && String(raw).trim() !== '' && Number.isFinite(Number(raw));
+    if (!bar && !numeric && !custom && !Array.isArray(item.effects)) continue;
+    const current = bar?.cur ?? (numeric ? Number(raw) : 0);
+    const next = bar ? applyBar(raw, amount) : String(current + amount);
+    const change = (bar ? parseBar(next)?.cur : Number(next)) - current;
+    if (next == null || !Number.isFinite(change)) continue;
+    setPlayer(meta, key, next);
+    fx.push(`${name} ${change >= 0 ? '+' : ''}${change}`);
   }
   adjustBag(meta, item, -1);
   addEvent(`${userName()} used "${item.name}"${fx.length ? ` (${fx.join(', ')})` : ''}.`);
@@ -1269,7 +1280,7 @@ function viewBag() {
     const picker =
       giftFor === id
         ? `<div class="bc-gift" data-form><select class="bc-input bc-sel" data-f="who">${relNames.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>
-            <button class="bc-btn sm" data-primary data-act="giftSend" data-id="${esc(id)}">มอบให้ (+${gain} Bond)</button>
+            <button class="bc-btn sm" data-primary data-act="giftSend" data-id="${esc(id)}">มอบให้ (${gain >= 0 ? '+' : ''}${gain} Bond)</button>
             <button class="bc-btn sm ghost" data-act="cancelForm">ยกเลิก</button></div>`
         : '';
     return `<div class="bc-card bc-bagrow"><div class="bc-line"><b>${esc(it.name)}</b><span class="bc-chip here">มี ×${inv[id]}</span></div>
@@ -1290,6 +1301,14 @@ function viewBag() {
     ${gear.map(item => `<div class="bc-row bc-held-item"><b>${esc(item.name)}</b>${item.slot ? `<span class="bc-chip">${esc(item.slot)}</span>` : ''}</div>`).join('')}` : '';
   return `<div class="bc-sec"><span>ในกระเป๋า</span><em class="bc-count">${ownedIds.length + storyItems.length}</em><i class="bc-fill"></i></div>
     ${bag || storyBag ? bag + storyBag : empty(carried.length ? 'กระเป๋ายังว่างอยู่' : 'คลังยังว่างอยู่<br>ของที่ซื้อหรือพกในโรลเพลย์จะปรากฏที่นี่')}${temporary}${equipped}`;
+}
+
+function itemEffectRow({ name = '', amount = '' } = {}) {
+  return `<div class="bc-item-effect" data-item-effect>
+    <input class="bc-input" data-effect-name maxlength="60" placeholder="ชื่อสถานะ" aria-label="ชื่อสถานะ" value="${esc(name)}">
+    <input class="bc-input" data-effect-amount inputmode="decimal" maxlength="18" placeholder="เช่น +30" aria-label="ค่าที่เพิ่มหรือลด" value="${esc(amount)}">
+    <button type="button" class="bc-ico" data-act="itemEffectRemove" aria-label="ลบคุณสมบัติ"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+  </div>`;
 }
 
 function viewShop() {
@@ -1316,11 +1335,13 @@ function viewShop() {
       <input class="bc-input" data-f="name" placeholder="ชื่อสินค้า" value="${esc(it?.name || '')}">
       <input class="bc-input" data-f="price" type="number" inputmode="numeric" min="0" placeholder="ราคา (${esc(cu)})" value="${it ? esc(it.price) : ''}">
       <input class="bc-input" data-f="desc" placeholder="รายละเอียด (ไม่ใส่ก็ได้)" value="${esc(it?.desc || '')}">
-      <label>ประเภทไอเทม <input class="bc-input" data-f="cat" list="bc-shop-types" placeholder="เลือกหรือพิมพ์ประเภท" value="${esc(it?.cat || '')}"></label>
-      <label>พลังชีวิต (HP) <input class="bc-input" data-f="hp" type="number" step="1" placeholder="เช่น 20" value="${esc(it?.hp ?? '')}"></label>
-      <label>ความอึด (Stamina) <input class="bc-input" data-f="stamina" type="number" step="1" placeholder="เช่น 10" value="${esc(it?.stamina ?? '')}"></label>
-      <label>Bond เมื่อมอบเป็นของขวัญ <input class="bc-input" data-f="bond" type="number" step="1" placeholder="เช่น 30" value="${esc(it?.bond ?? '')}"></label>
-      ${!isTouhou() ? `<label>Corruption <input class="bc-input" data-f="corr" type="number" step="1" placeholder="เช่น -20" value="${esc(it?.corr ?? '')}"></label>` : ''}
+      <label class="bc-item-type">ประเภทไอเทม <input class="bc-input" data-f="cat" list="bc-shop-types" placeholder="เลือกหรือพิมพ์ประเภท" value="${esc(it?.cat || '')}"></label>
+      <fieldset class="bc-item-effects">
+        <legend>คุณสมบัติไอเทม</legend>
+        <p class="bc-dim">พิมพ์ชื่อสถานะและค่าที่เปลี่ยน เช่น พลังชีวิต +20 หรือ Bond +30 เมื่อมอบเป็นของขวัญ</p>
+        <div data-item-effects>${(itemEffects(it).length ? itemEffects(it) : [{}]).map(itemEffectRow).join('')}</div>
+        <button type="button" class="bc-btn sm ghost" data-act="itemEffectAdd"><i class="fa-solid fa-plus" aria-hidden="true"></i> เพิ่มคุณสมบัติ</button>
+      </fieldset>
       <div class="bc-btns"><button class="bc-btn" data-primary data-act="saveItem" data-id="${it ? esc(it.id) : ''}">${it ? 'บันทึก' : 'เพิ่มสินค้า'}</button>
       <button class="bc-btn ghost" data-act="cancelForm">ยกเลิก</button></div></div>`;
 
@@ -1756,7 +1777,9 @@ function playerNameBlock(name) {
 function viewPlayer() {
   const { state, profile } = cur;
   const p = state.player || {};
-  const tiles = profile.playerFields
+  const customFields = Object.keys(p).filter(key => key.startsWith('itemStat:'))
+    .map(key => ({ key, label: key.slice('itemStat:'.length) }));
+  const tiles = [...profile.playerFields, ...customFields]
     .map((f) => {
       const raw = p[f.key] ?? '';
       const col = f.key === 'element' ? elColor(raw) : '';
@@ -4259,6 +4282,16 @@ function mountUi() {
         render();
         break;
       case 'giftSend': giveItem(t.dataset.id, t.closest('[data-form]')?.querySelector('[data-f="who"]')?.value); break;
+      case 'itemEffectAdd': {
+        const rows = t.closest('[data-form]')?.querySelector('[data-item-effects]');
+        if (!rows) break;
+        rows.insertAdjacentHTML('beforeend', itemEffectRow());
+        rows.lastElementChild.querySelector('[data-effect-name]').focus();
+        break;
+      }
+      case 'itemEffectRemove':
+        t.closest('[data-item-effect]')?.remove();
+        break;
       case 'itemNew': shopForm = '@new'; render(); break;
       case 'itemEdit': shopForm = t.dataset.id; render(); break;
       case 'itemDel':
@@ -4280,12 +4313,26 @@ function mountUi() {
         if (!Number.isFinite(price) || price < 0) { toast('warning', 'ใส่ราคาเป็นตัวเลข'); break; }
         const id = t.dataset.id;
         const hit = id && meta.shop.custom.find((x) => x.id === id);
-        const effects = Object.fromEntries(['hp', 'stamina', 'bond', 'corr'].map(key => [key, get(key) === '' ? undefined : Number(get(key))]));
-        if (Object.values(effects).some(value => value !== undefined && !Number.isSafeInteger(value))) {
-          toast('warning', 'ใส่คุณสมบัติไอเทมเป็นจำนวนเต็ม');
-          break;
+        const effects = [];
+        const keys = new Set();
+        let error = "";
+        for (const row of box.querySelectorAll('[data-item-effect]')) {
+          const name = itemStatName(row.querySelector('[data-effect-name]').value).slice(0, 60);
+          const text = row.querySelector('[data-effect-amount]').value.trim().normalize('NFKC')
+            .replace(/−/g, '-').replace(/[๐-๙]/g, ch => String(ch.charCodeAt(0) - 0x0e50));
+          if (!name && !text) continue;
+          const amount = Number(text);
+          if (!name || !/^[+-]?\d+$/.test(text) || !Number.isSafeInteger(amount)) {
+            error = 'ใส่ชื่อสถานะและค่าบวกหรือลบเป็นจำนวนเต็ม';
+            break;
+          }
+          const key = itemStatKey(name);
+          if (keys.has(key)) { error = 'ไม่ต้องใส่ชื่อสถานะซ้ำ'; break; }
+          keys.add(key);
+          effects.push({ name, amount });
         }
-        const data = { name, price, cat: get('cat').slice(0, 60) || 'ของที่เพิ่มเอง', desc: get('desc'), ...effects };
+        if (error) { toast('warning', error); break; }
+        const data = { name, price, cat: get('cat').slice(0, 60) || 'ของที่เพิ่มเอง', desc: get('desc'), effects };
         if (hit) { Object.assign(hit, data); shopForm = null; }
         else { meta.shop.custom.push({ id: newItemId(), ...data }); shopForm = '@new'; }
         shopCategory = data.cat;
