@@ -1,0 +1,318 @@
+/* Foil die, enamel face and engraved skill insignia. All art is local. */
+#chat .bc-older-skill-message .mes_text :is(.bc-hsr-skill-card,.hsk-card,.th-skill-card,.custom-th-skill-card) {
+  display:none!important;
+}
+#chat .mes_text .bc-hsr-skill-card {
+  --foil: #ffda94;
+  --ink: color-mix(in srgb,var(--hsk-dark) 59%,#080815);
+  --edge: polygon(0 26px,20px 6px,34% 6px,calc(34% + 9px) 0,calc(100% - 27px) 0,100% 27px,100% calc(100% - 17px),calc(100% - 17px) 100%,63% 100%,calc(63% - 9px) calc(100% - 5px),14px calc(100% - 5px),0 calc(100% - 19px));
+  display:block; position:relative; isolation:isolate; container-type:inline-size;
+  width:min(100%,730px); box-sizing:border-box; margin:1.35em auto; padding:2px;
+  clip-path:var(--edge); color:#fff7e9; text-align:start;
+  background:linear-gradient(117deg,var(--foil),#76584e 15%,#fff0c0 24%,var(--hsk-light) 33%,#584661 49%,#e7c895 75%,#705739 88%,#fff2cc);
+  font:500 1rem/1.52 system-ui,sans-serif;
+  animation:hsk-arrive .65s cubic-bezier(.17,.78,.19,1) both;
+}
+#chat .mes_text .hsk-plate {
+  display:grid; grid-template-columns:minmax(115px,30%) minmax(0,1fr); grid-template-areas:'art copy' 'art sign';
+  position:relative; isolation:isolate; overflow:hidden; clip-path:var(--edge);
+  min-height:186px; background:radial-gradient(ellipse at 18% 45%,color-mix(in srgb,var(--hsk-light) 43%,#23112c),transparent 51%),linear-gradient(108deg,var(--hsk-dark),var(--ink) 52%,#17121e);
+}
+#chat .mes_text .hsk-field, #chat .mes_text .hsk-motes {position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:-1}
+#chat .mes_text .hsk-field {
+  background:repeating-linear-gradient(125deg,transparent 0 24px,#ffdfa61a 24.5px,transparent 25px 49px),
+    conic-gradient(from 68deg at 16% 69%,transparent 0 6deg,#ffdb8266 7deg,transparent 10deg 17deg,#ddb5ff29 19deg,transparent 24deg 269deg,#ffecd12b 275deg,transparent 280deg);
+  mask-image:linear-gradient(100deg,#000 12%,#0009 46%,#0004 75%,#000d);
+}
+#chat .mes_text .hsk-field::before {content:'';position:absolute;inset:-35%;background:linear-gradient(110deg,transparent 42%,#fff0c168 48%,#fff8c88f 49%,transparent 53%);animation:hsk-foil 6s ease-in-out infinite}
+#chat .mes_text .hsk-plate::after {content:'';position:absolute;right:10px;top:9px;width:60px;height:5px;transform:skewX(-38deg);background:repeating-linear-gradient(90deg,var(--foil) 0 8px,transparent 8px 11px);opacity:.78;pointer-events:none}
+#chat .mes_text .bc-hsr-skill-art {grid-area:art;position:relative;isolation:isolate;display:grid;place-items:center;min-height:100%;overflow:hidden;background:radial-gradient(closest-side,var(--hsk-dark),transparent)}
+#chat .mes_text .bc-hsr-skill-art img {position:absolute;inset:0;width:100%;height:100%;max-height:none;max-width:none;object-fit:cover;object-position:50% 28%;border:0;border-radius:0;margin:0;mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 37%,#000e 58%,#0008 78%,transparent 100%)}
+#chat .mes_text .hsk-crest {width:80%;max-width:174px;height:auto;overflow:visible;display:block;color:var(--foil);filter:drop-shadow(0 1px 3px #110817) drop-shadow(0 0 8px var(--hsk-light))}
+#chat .mes_text .hsk-portrait .hsk-crest {position:absolute;bottom:6%;right:4%;width:42%;max-width:80px}
+#chat .mes_text .bc-hsr-skill-copy {grid-area:copy;align-self:center;min-width:0;position:relative;padding:24px clamp(14px,4%,34px) 8px 10px}
+#chat .mes_text .hsk-kind {display:inline-block;padding:2px 14px 2px 8px;border-left:3px solid var(--foil);background:linear-gradient(90deg,#634033a6,transparent);color:var(--foil);font:750 .69rem/1.5 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.14em;overflow-wrap:anywhere}
+#chat .mes_text .bc-hsr-skill-copy strong {display:block;font:800 clamp(1.23rem,4.2cqw,2.05rem)/1.3 system-ui,sans-serif;color:#fff5de;text-shadow:0 2px 4px #170917,0 0 16px color-mix(in srgb,var(--hsk-light) 45%,transparent);margin:.27em 0 .18em;overflow-wrap:anywhere}
+#chat .mes_text .bc-hsr-skill-copy p {color:#f0e7ed;font:500 .89rem/1.6 system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
+#chat .mes_text .hsk-signature {grid-area:sign;display:flex;align-self:end;align-items:center;gap:9px;min-width:0;margin:2px 20px 16px 10px;color:var(--hsk-light);font:650 .74rem/1.45 system-ui,sans-serif;overflow-wrap:anywhere}
+.hsk-signature::before {content:'';flex:0 0 19px;height:5px;background:linear-gradient(90deg,var(--foil) 68%,transparent 68% 78%,var(--foil) 78%);transform:skewX(-32deg)}
+.hsk-signature::after {content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--foil),transparent)}
+#chat .mes_text .hsk-motes {z-index:1}
+.hsk-motes i {position:absolute;left:var(--x);top:var(--y);width:3px;height:3px;background:#fffce6;box-shadow:0 0 5px 1px var(--hsk-light);animation:hsk-ember 4.2s var(--delay) ease-in-out infinite}
+#chat .mes_text .hsk-awaken {--foil:#ffe6a7}
+#chat .mes_text .hsk-awaken .hsk-plate {min-height:216px;background:radial-gradient(ellipse at 19% 63%,#b85835 0%,#643349 20%,transparent 54%),linear-gradient(115deg,var(--hsk-dark),#241322 64%,#422235)}
+#chat .mes_text .hsk-ultimate .hsk-field {background:repeating-conic-gradient(from 66deg at 17% 74%,transparent 0deg 9deg,#fff0bb59 10deg,transparent 11.4deg 22deg)}
+#chat .mes_text .hsk-ultimate .hsk-plate::after {height:8px;width:82px}
+#chat .mes_text :is(.bc-hsr-skill-tide,.bc-hsr-skill-signal,.bc-hsr-skill-grimoire,.bc-hsr-skill-stage) .hsk-plate {grid-template-columns:minmax(0,1fr) 32%;grid-template-areas:'copy art' 'sign art'}
+#chat .mes_text :is(.bc-hsr-skill-tide,.bc-hsr-skill-signal,.bc-hsr-skill-grimoire,.bc-hsr-skill-stage) .bc-hsr-skill-copy {padding-inline-start:24px}
+#chat .mes_text :is(.bc-hsr-skill-tide,.bc-hsr-skill-signal,.bc-hsr-skill-grimoire,.bc-hsr-skill-stage) .hsk-signature {margin-inline-start:24px}
+#chat .mes_text .bc-hsr-skill-grimoire {--edge:polygon(0 13px,27% 0,48% 7px,53% 5px,95% 1px,100% 12px,100% 95%,57% 97%,49% 100%,0 94%);padding:3px}
+#chat .mes_text .bc-hsr-skill-eclipse .hsk-field {background:radial-gradient(circle at 15% 54%,transparent 19%,#f7aef0 19.5%,#b862b57a 21%,transparent 29%),repeating-linear-gradient(-19deg,transparent 0 25px,#f5ccff30 26px,transparent 27px)}
+#chat .mes_text .bc-hsr-skill-crystal {--edge:polygon(0 30px,30px 0,95% 0,100% 18px,100% calc(100% - 30px),calc(100% - 30px) 100%,4% 100%,0 90%)}
+#chat .mes_text .bc-hsr-skill-snapshot .bc-hsr-skill-art {min-height:110px;background:radial-gradient(ellipse at 50% 48%,#ffbedc3a,transparent 67%)}
+#chat .mes_text .bc-hsr-skill-signal .hsk-field {background:repeating-linear-gradient(0deg,transparent 0 5px,#cfa7ff33 6px,transparent 7px),linear-gradient(130deg,#7045a5,transparent 47%)}
+#chat .mes_text:has(> .bc-hsr-skill-fallback) .hsk-card {display:none!important}
+@keyframes hsk-arrive {from {opacity:.1;transform:translateY(9px) scale(.975)}}
+@keyframes hsk-foil {0%,12% {transform:translateX(-62%)} 58%,100% {transform:translateX(65%)}}
+@keyframes hsk-ember {0%,100% {opacity:.12;transform:translateY(8px) rotate(45deg)} 50% {opacity:.9;transform:translateY(-8px) rotate(45deg)}}
+@container (max-width:380px) {
+  #chat .mes_text .hsk-plate {grid-template-columns:27% minmax(0,1fr)}
+  #chat .mes_text .bc-hsr-skill-copy {padding-top:18px;padding-inline-end:12px}
+  #chat .mes_text .bc-hsr-skill-copy p {font-size:.83rem}
+}
+/* A completed transformation opens a symmetrical gate above the form's name. */
+/* Skill cut-ins share a text-safe left edge. The artwork opens up as power increases. */
+#chat .mes_text .hsk-combat {
+  --foil:color-mix(in srgb,var(--element) 68%,#fff4d7);
+  --edge:polygon(0 11px,11px 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%);
+  --scene-height:104px;--art-width:33%;--rim:1px;
+  padding:var(--rim); margin:1.1rem auto;
+  background:linear-gradient(112deg,var(--foil),var(--hsk-dark) 32%,var(--hsk-light) 69%,var(--foil));
+}
+.hsk-scene {position:relative;isolation:isolate;overflow:hidden;clip-path:var(--edge);min-height:var(--scene-height);
+  display:flex;align-items:center;
+  background:radial-gradient(ellipse at 87% 42%,var(--hsk-dark) 0%,transparent 54%),linear-gradient(105deg,#10121c 10%,color-mix(in srgb,var(--hsk-dark) 50%,#10101c) 73%,#161320)}
+.hsk-script {position:relative;z-index:2;box-sizing:border-box;width:67%;padding:clamp(10px,2.5cqw,18px);min-width:0;overflow-wrap:anywhere}
+.hsk-class,.hsk-caster {display:flex;align-items:center;gap:9px;font:650 .74rem/1.5 system-ui,sans-serif;color:var(--foil)}
+.hsk-class {letter-spacing:.1em;text-transform:uppercase}
+.hsk-charge {display:inline-flex;gap:3px;flex:none}
+.hsk-charge i {width:5px;height:10px;transform:skewX(-25deg);background:var(--foil);box-shadow:0 0 7px var(--element)}
+#chat .mes_text .hsk-script strong {display:block;color:#fff9ef;font:800 clamp(1.13rem,4.1cqw,1.9rem)/1.28 system-ui,sans-serif;
+  margin:.25em 0;text-shadow:0 2px 5px #080911}
+#chat .mes_text .hsk-script p {margin:0;color:#ebe9ef;font:500 .88rem/1.58 system-ui,sans-serif}
+.hsk-caster {margin-top:.7em;color:color-mix(in srgb,var(--hsk-light) 65%,white)}
+.hsk-caster::before {content:'';width:22px;height:1px;background:currentColor;flex:none}
+#chat .mes_text .hsk-combat .bc-hsr-skill-art {position:absolute;z-index:0;inset:0 0 0 auto;width:var(--art-width);min-height:0;overflow:hidden;background:transparent}
+#chat .mes_text .hsk-text-only .hsk-script {width:100%}
+#chat .mes_text :is(.hsk-combat,.hsk-theatre) .bc-hsr-skill-art img {
+  position:static;width:auto;height:auto;max-width:100%;max-height:100%;min-height:0;
+  object-fit:contain;object-position:center;
+  mask-image:radial-gradient(ellipse closest-side,#000 52%,#000e 65%,#0008 83%,transparent 100%)
+}
+.hsk-combat {--slash:url('./art/skill-effects/slash_03.png')}
+:is(.bc-hsr-skill-bastion,.bc-hsr-skill-orbit,.bc-hsr-skill-eclipse) {--slash:url('./art/skill-effects/light_03.png')}
+:is(.bc-hsr-skill-grimoire,.bc-hsr-skill-crystal,.bc-hsr-skill-snapshot) {--slash:url('./art/skill-effects/spark_07.png')}
+.bc-hsr-skill-signal {--slash:url('./art/skill-effects/trace_02.png')}
+.bc-hsr-skill-reactor {--slash:url('./art/skill-effects/flame_04.png')}
+#chat .mes_text .hsk-combat.hsk-portrait .hsk-crest {width:clamp(30px,7cqw,56px);bottom:8%;right:9%}
+.hsk-horizon {position:absolute;inset:0;pointer-events:none;overflow:hidden;background:linear-gradient(115deg,transparent 60%,color-mix(in srgb,var(--element) 27%,transparent) 60.3%,transparent 61% 67%,#fff4 67.2%,transparent 67.6%)}
+.hsk-horizon::after {content:'';position:absolute;inset:8% 0 0 49%;opacity:.38;background:var(--foil);mask:var(--slash) center / 100% 100% no-repeat}
+.hsk-tier-1 .hsk-horizon::after {opacity:.26}
+.hsk-tier-4 .hsk-horizon::after {opacity:.62}
+#chat .mes_text .hsk-tier-1 {--scene-height:86px;--art-width:26%;width:min(100%,610px);background:linear-gradient(100deg,var(--element),#52515d 35%,#30303a)}
+.hsk-tier-1 .hsk-script {width:79%;padding-block:13px}
+.hsk-tier-1 .hsk-horizon {opacity:.55}
+#chat .mes_text .hsk-tier-3 {--scene-height:124px;--art-width:35%;--rim:2px;
+  --edge:polygon(0 23px,23px 0,63% 0,calc(63% + 8px) 5px,100% 5px,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%)}
+#chat .mes_text .hsk-tier-4 {--scene-height:148px;--art-width:36%;--rim:3px;
+  --edge:polygon(0 31px,30px 3px,39% 3px,calc(39% + 7px) 0,calc(100% - 24px) 0,100% 24px,100% calc(100% - 28px),calc(100% - 28px) 100%,61% 100%,calc(61% - 10px) calc(100% - 6px),14px calc(100% - 6px),0 calc(100% - 21px))}
+.hsk-tier-4 .hsk-script {width:67%;padding-block:14px}
+#chat .mes_text .hsk-tier-4 .hsk-script strong {font-size:clamp(1.38rem,5cqw,2.4rem);color:#fff6e1}
+.hsk-tier-4 .hsk-horizon {background:repeating-conic-gradient(from -28deg at 79% 43%,transparent 0 17deg,color-mix(in srgb,var(--element) 32%,transparent) 17.4deg,transparent 18.7deg 27deg);
+  mask-image:linear-gradient(90deg,transparent,#000 75%)}
+.hsk-tier-4 .hsk-scene::before {content:'';position:absolute;inset:7px;border-block:1px solid color-mix(in srgb,var(--foil) 48%,transparent);clip-path:var(--edge)}
+.hsk-tier-4 .bc-hsr-skill-art::before {content:'';position:absolute;width:86%;aspect-ratio:1;border-radius:50%;border:3px double var(--foil);outline:1px dashed var(--element);outline-offset:6px;opacity:.65;
+  animation:hsk-revolve 22s linear infinite}
+.hsk-impact {position:absolute;inset:-40%;pointer-events:none;background:linear-gradient(118deg,transparent 46%,color-mix(in srgb,var(--element) 32%,transparent) 49%,#fff5 50%,transparent 52%);animation:hsk-cut 1.15s cubic-bezier(.2,.65,.25,1) both}
+.hsk-tier-4 .hsk-impact {animation-duration:1.5s}
+.hsk-tier-4 .hsk-script,.hsk-tier-3 .hsk-script {animation:hsk-caption .58s .12s cubic-bezier(.2,.75,.25,1) backwards}
+.hsk-combat .hsk-horizon::before {content:'';position:absolute;inset:0 0 0 34%;opacity:.38;mask-image:linear-gradient(90deg,transparent,#000 44%)}
+:is(.bc-hsr-skill-grimoire,.bc-hsr-skill-crystal) .hsk-horizon::before {background:repeating-conic-gradient(from 45deg,#fff2 0 90deg,transparent 90deg 180deg) 0 0 / 34px 34px}
+:is(.bc-hsr-skill-snapshot,.bc-hsr-skill-signal) .hsk-horizon::before {background:repeating-linear-gradient(0deg,transparent 0 5px,var(--hsk-light) 6px,transparent 7px);opacity:.19}
+:is(.bc-hsr-skill-eclipse,.bc-hsr-skill-tide,.bc-hsr-skill-orbit) .hsk-horizon::before {background:repeating-radial-gradient(ellipse at 85% 120%,transparent 0 17px,var(--element) 18px,transparent 20px 37px)}
+:is(.bc-hsr-skill-arc,.bc-hsr-skill-reactor,.bc-hsr-skill-bastion) .hsk-horizon::before {background:repeating-linear-gradient(132deg,transparent 0 30px,var(--element) 31px,transparent 33px 61px)}
+@keyframes hsk-cut {from{transform:translateX(-72%);opacity:0} 32%{opacity:.85} to{transform:translateX(72%);opacity:0}}
+@keyframes hsk-caption {from{opacity:0;transform:translateY(7px)} to{opacity:1;transform:none}}
+@keyframes hsk-revolve {to{transform:rotate(360deg)}}
+@container (max-width:400px) {
+  .hsk-tier-4 .hsk-script,.hsk-tier-3 .hsk-script {width:72%;padding:12px 8px 12px 12px}
+  #chat .mes_text .hsk-script p {font-size:.82rem}
+}
+#chat .mes_text .hsk-ascension {
+  --edge:polygon(0 38px,38px 0,41% 0,43% 6px,57% 6px,59% 0,calc(100% - 38px) 0,100% 38px,100% calc(100% - 21px),calc(100% - 21px) 100%,58% 100%,56% calc(100% - 5px),44% calc(100% - 5px),42% 100%,21px 100%,0 calc(100% - 21px));
+  background:linear-gradient(120deg,#543748,var(--hsk-light) 16%,#ffebac 27%,#704452 43%,#fff1c9 61%,var(--hsk-light) 78%,#613846);
+}
+.hsk-ritual {position:relative;isolation:isolate;display:grid;justify-items:center;overflow:hidden;clip-path:var(--edge);padding:15px 6% 28px;
+  background:radial-gradient(ellipse at 50% 24%,color-mix(in srgb,var(--hsk-light) 38%,#321a32),transparent 56%),linear-gradient(145deg,#171020,var(--hsk-dark) 47%,#1a1120)}
+.hsk-corona {position:absolute;inset:-55% -10%;z-index:-1;pointer-events:none;
+  background:repeating-conic-gradient(from -15deg at 50% 40%,transparent 0 14deg,#ffe5a832 15deg,transparent 16deg 30deg);
+  mask-image:radial-gradient(ellipse at 50% 42%,#000 4%,#000a 40%,transparent 68%);animation:hsk-breathe 4.5s ease-in-out infinite alternate}
+#chat .mes_text .hsk-ascension .bc-hsr-skill-art {grid-area:auto;width:min(230px,60%);height:145px;min-height:0;overflow:visible;background:transparent}
+#chat .mes_text .hsk-ascension .hsk-crest {position:relative;width:132px;max-width:70%;height:100%;filter:drop-shadow(0 0 12px var(--hsk-light))}
+#chat .mes_text .hsk-ascension .bc-hsr-skill-art:has(img) {width:min(270px,68%);height:160px}
+#chat .mes_text .hsk-ascension .bc-hsr-skill-art:has(img) .hsk-crest {position:absolute;bottom:0;right:9%;width:66px;height:66px}
+.hsk-revelation {position:relative;width:100%;text-align:center;overflow-wrap:anywhere}
+.hsk-form-status {display:inline-flex;align-items:center;gap:10px;color:#ffe0a5;font-size:.78rem;font-weight:750}
+.hsk-form-status::before,.hsk-form-status::after {content:'';width:clamp(22px,8cqw,62px);height:1px;background:linear-gradient(to right,transparent,var(--foil))}
+.hsk-form-status::after {transform:rotate(180deg)}
+#chat .mes_text .hsk-revelation strong {display:block;margin:.1em auto;color:#fff5da;font:800 clamp(1.45rem,5cqw,2.35rem)/1.3 system-ui,sans-serif;text-shadow:0 0 18px var(--hsk-light),0 2px 4px #201121}
+.hsk-form-identity {color:var(--hsk-light);font-size:.8rem;font-weight:650}
+#chat .mes_text .hsk-revelation p {margin:.55em auto 0;max-width:56ch;color:#f4e8eb;font-size:.9rem;line-height:1.55}
+@keyframes hsk-unfold {from {transform:scaleX(.12) rotate(-10deg);opacity:.12} to {transform:scaleX(1);opacity:.95}}
+@keyframes hsk-breathe {from {opacity:.48;transform:scale(.95)} to {opacity:1;transform:scale(1.07)}}
+
+#chat .mes_text .hsk-directed {
+  --foil:color-mix(in srgb,var(--hsk-light) 75%,white);
+  background:linear-gradient(112deg,var(--hsk-dark),var(--foil) 20%,var(--hsk-dark) 45%,var(--hsk-light) 76%,var(--hsk-dark));
+}
+.hsk-directed .hsk-ritual {
+  background:radial-gradient(ellipse at 50% 24%,color-mix(in srgb,var(--hsk-light) 32%,var(--hsk-dark)),transparent 63%),
+    linear-gradient(140deg,color-mix(in srgb,var(--hsk-dark) 90%,#12121a),var(--hsk-dark) 50%,#131321);
+}
+.hsk-directed .hsk-revelation {background:radial-gradient(ellipse,#11101bd9,transparent 74%);text-shadow:0 1px 4px #101018}
+.hsk-directed .hsk-form-identity {color:color-mix(in srgb,var(--hsk-light) 55%,white)}
+.hsk-directed .hsk-form-status {color:var(--foil)}
+.hsk-phase {position:absolute;inset:0;pointer-events:none;overflow:hidden;color:var(--tone);z-index:-1;
+  animation:hsk-phase-in 1.65s var(--start) both}
+.hsk-phase:not(:has(~ .hsk-phase)) {--rest:.82}
+.hsk-phase > div {position:absolute;top:15px;left:4%;width:32%;height:145px;display:grid;place-items:center}
+.hsk-phase > div + div {left:auto;right:4%;transform:scaleX(-1)}
+.hsk-phase .hsk-sprite {width:100%;height:100%;overflow:visible;fill:currentColor;stroke:color-mix(in srgb,currentColor 68%,white);stroke-width:.8;filter:drop-shadow(0 0 6px currentColor);
+  animation-duration:1.5s;animation-delay:var(--start);animation-fill-mode:both}
+.hsk-fx-flame .hsk-sprite {transform-origin:50% 85%;animation-name:hsk-ignite}
+.hsk-fx-shards .hsk-sprite {animation-name:hsk-shatter}
+.hsk-fx-lightning .hsk-sprite {animation-name:hsk-strike}
+.hsk-fx-mist .hsk-sprite {animation-name:hsk-drift}
+.hsk-fx-halo .hsk-sprite {animation-name:hsk-expand}
+.hsk-fx-wings .hsk-sprite {transform-origin:85% 78%;animation-name:hsk-unfold}
+@keyframes hsk-phase-in {0%{opacity:0} 24%,68%{opacity:.92} 100%{opacity:var(--rest,0)}}
+@keyframes hsk-ignite {from{transform:translateY(13%) scale(.6,.14)} 70%{transform:skewX(-8deg) scale(.96,1.1)} to{transform:scale(.96)}}
+@keyframes hsk-shatter {from{transform:translate(21%,9%) scale(.35) rotate(12deg)} to{transform:translate(-8%,-7%) scale(1.12) rotate(-11deg)}}
+@keyframes hsk-strike {from{clip-path:inset(0 0 99% 0)} 30%,100%{clip-path:inset(0)}}
+@keyframes hsk-drift {from{transform:translateX(-19%) scale(.72)} to{transform:translateX(16%) scale(1.18)}}
+@keyframes hsk-expand {from{transform:scale(.25) rotate(-30deg)} to{transform:scale(1.15) rotate(8deg)}}
+/* Source artwork supplies the silhouette and particle opacity. Lighting is applied locally. */
+#chat .mes_text .hsk-crest {
+  display:block;aspect-ratio:1;height:auto;max-width:124px;
+  background:linear-gradient(145deg,#fff5d9 12%,var(--foil) 39%,var(--hsk-light) 61%,#8a7982 95%);
+  mask:var(--crest) center / contain no-repeat;
+}
+#chat .mes_text .hsk-ascension .hsk-crest {width:108px;height:108px}
+#chat .mes_text .hsk-directed {
+  --veil:color-mix(in srgb,var(--hsk-dark) 20%,#11131e);
+  --foil:color-mix(in srgb,var(--hsk-light) 72%,#f8e7cb);
+}
+#chat .mes_text .hsk-directed .hsk-ritual {
+  background:radial-gradient(ellipse 47% 60% at 50% 24%,color-mix(in srgb,var(--hsk-light) 23%,var(--veil)),transparent 98%),var(--veil);
+}
+.hsk-directed .hsk-revelation {background:none}
+#chat .mes_text .hsk-directed .hsk-revelation strong {text-shadow:0 2px 5px #080813,0 0 13px color-mix(in srgb,var(--hsk-light) 38%,transparent)}
+.hsk-phase > div {filter:drop-shadow(0 0 7px color-mix(in srgb,var(--tone) 65%,transparent))}
+.hsk-phase .hsk-sprite {display:block;mask:var(--sprite) center / contain no-repeat;background:linear-gradient(155deg,color-mix(in srgb,var(--tone) 54%,#fff),var(--tone) 48%,color-mix(in srgb,var(--tone) 65%,#291c38));}
+.hsk-fx-halo::before {content:'';position:absolute;top:15px;left:50%;height:145px;aspect-ratio:1;transform:translateX(-50%);box-sizing:border-box;border:3px double var(--tone);border-radius:50%;box-shadow:0 0 13px var(--tone),inset 0 0 8px var(--tone)}
+.hsk-ritual:has(.bc-hsr-skill-art img) .hsk-phase > div,
+.hsk-ritual:has(.bc-hsr-skill-art img) .hsk-fx-halo::before {height:160px}
+@container (max-width:420px) {
+  #chat .mes_text .hsk-ascension .hsk-ritual {padding:10px 12px 20px}
+  #chat .mes_text .hsk-ascension .bc-hsr-skill-art {height:108px}
+  #chat .mes_text .hsk-ascension .hsk-crest {max-height:88px}
+  #chat .mes_text .hsk-revelation {min-width:0}
+  #chat .mes_text .hsk-revelation strong {font-size:clamp(1.1rem,6.2cqw,1.55rem)}
+  #chat .mes_text .hsk-ascension .bc-hsr-skill-art:has(img) {height:108px}
+  .hsk-ritual .hsk-phase > div,.hsk-ritual:has(.bc-hsr-skill-art img) .hsk-phase > div,
+  .hsk-ritual .hsk-fx-halo::before,.hsk-ritual:has(.bc-hsr-skill-art img) .hsk-fx-halo::before {top:10px;height:108px}
+}
+.hsk-motes i {width:9px;height:9px;margin-left:-4.5px;background:var(--foil);box-shadow:none;mask:url('./art/skill-effects/spark_02.png') center / contain no-repeat}
+
+@media (prefers-reduced-motion:reduce) {.hsk-phase{opacity:.36}}
+
+/* The reveal is staged on a separate surface so the effects can move without moving the text. */
+#chat .mes_text .hsk-ascension {
+  --edge:polygon(0 18px,18px 0,calc(100% - 18px) 0,100% 18px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px));
+  --stage:clamp(136px,24cqw,178px);
+  --reveal-ease:cubic-bezier(.22,.72,.18,1);
+  padding:1px;background:linear-gradient(104deg,var(--hsk-light),#544553 18%,#f9e5c9 50%,#544553 82%,var(--hsk-light));
+}
+#chat .mes_text .hsk-ascension .hsk-ritual {
+  display:block;justify-items:normal;padding:0;background:linear-gradient(105deg,#15131d,color-mix(in srgb,var(--hsk-dark) 19%,#12121b) 60%,#14131d);
+}
+.hsk-theatre {
+  position:relative;isolation:isolate;display:grid;place-items:center;width:100%;height:var(--stage);overflow:hidden;
+  background:radial-gradient(ellipse 36% 110% at 50% 106%,color-mix(in srgb,var(--hsk-light) 42%,transparent),transparent),
+    repeating-conic-gradient(from -15deg at 50% 115%,transparent 0 13deg,#ffffff08 15deg,transparent 17deg 30deg),
+    linear-gradient(180deg,#12121c,color-mix(in srgb,var(--hsk-dark) 39%,#10121d));
+}
+.hsk-theatre::before,.hsk-theatre::after {content:'';position:absolute;pointer-events:none}
+.hsk-theatre::before {inset:0;z-index:-1;opacity:.7;background:radial-gradient(1.5px 1.5px at 22% 31%,#fff9,transparent) 0 0/79px 41px,
+  radial-gradient(1px 1px at 74% 37%,#ffdfa8,transparent) 0 0/113px 61px;mask-image:linear-gradient(0deg,transparent,#000 68%)}
+.hsk-theatre::after {bottom:0;width:100%;height:1px;background:linear-gradient(90deg,transparent,var(--hsk-light) 40%,#fff2da 50%,var(--hsk-light) 60%,transparent);box-shadow:0 0 10px var(--hsk-light);animation:hsk-horizon-open 1.15s var(--reveal-ease) both}
+.hsk-aureole {position:absolute;height:86%;aspect-ratio:1;border-radius:50%;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--hsk-light) 66%,transparent);
+  box-shadow:0 0 0 5px #ffffff08,0 0 23px color-mix(in srgb,var(--hsk-light) 22%,transparent),inset 0 0 18px #ffffff0c;
+  animation:hsk-orb-open 1.2s var(--reveal-ease) both}
+.hsk-aureole::before {content:'';position:absolute;inset:-5px;border-radius:50%;background:repeating-conic-gradient(var(--foil) 0deg 1deg,transparent 1deg 12deg);
+  mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:hsk-revolve 40s linear infinite}
+#chat .mes_text .hsk-ascension .hsk-theatre .bc-hsr-skill-art {width:43%;height:100%;animation:hsk-emblem-open .95s .08s var(--reveal-ease) backwards}
+#chat .mes_text .hsk-theatre .bc-hsr-skill-art .hsk-crest {width:min(105px,26cqw);height:auto;aspect-ratio:1;background:linear-gradient(136deg,#fff6d9 12%,var(--foil) 36%,var(--hsk-light) 62%,#fff1c6 90%)}
+#chat .mes_text .hsk-theatre .bc-hsr-skill-art:has(img) .hsk-crest {width:clamp(36px,8cqw,52px);height:auto;right:7%;bottom:6%}
+#chat .mes_text .hsk-theatre .hsk-phase > div {height:72%;width:47%;top:19%;left:0;filter:none}
+#chat .mes_text .hsk-theatre .hsk-phase > div + div {left:auto;right:0}
+.hsk-theatre .hsk-phase .hsk-sprite {
+  mask-size:100% 100%;filter:none;
+  background:linear-gradient(104deg,transparent,var(--tone) 26%,#fff3d8 63%,var(--tone) 85%,transparent)
+}
+.hsk-theatre .hsk-aureole {width:80%;height:40%;rotate:-7deg;border-color:color-mix(in srgb,var(--foil) 42%,transparent);box-shadow:0 3px 14px #fff2}
+.hsk-theatre .hsk-aureole::before {inset:5px -1%;border:1px solid color-mix(in srgb,var(--foil) 27%,transparent);background:none;mask:none;animation:none}
+.hsk-theatre .hsk-fx-halo::before {content:none}
+#chat .mes_text .hsk-theatre .hsk-fx-halo > div:first-child {left:4%;top:26%;width:92%;height:44%;transform:rotate(-7deg);opacity:.5}
+#chat .mes_text .hsk-theatre .hsk-fx-halo > div + div {display:none}
+.hsk-theatre .hsk-phase {animation-timing-function:ease-in-out}
+#chat .mes_text .hsk-ascension .hsk-revelation {box-sizing:border-box;text-align:start;padding:16px clamp(16px,4cqw,30px) 14px;background:none;
+  animation:hsk-caption .8s .18s var(--reveal-ease) backwards}
+.hsk-revelation .hsk-form-status {color:color-mix(in srgb,var(--hsk-light) 75%,#fff);letter-spacing:.08em;font-size:.72rem}
+.hsk-revelation .hsk-form-status::before {width:17px;height:3px;transform:skewX(-28deg);background:currentColor}
+.hsk-revelation .hsk-form-status::after {display:none}
+#chat .mes_text .hsk-ascension .hsk-revelation strong {margin:.18em 0;color:#fff4dd;font-size:clamp(1.35rem,4.8cqw,2.25rem);text-shadow:0 2px 3px #111}
+#chat .mes_text .hsk-ascension .hsk-revelation p {margin:.25em 0 0;max-width:68ch;color:#e0dbe6}
+.hsk-form-footer {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 16px;padding:8px clamp(16px,4cqw,30px);background:#ffffff06;border-top:1px solid #ffffff16;color:#d2cbda;font:600 .75rem/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
+.hsk-path-name {display:inline-flex;align-items:center;gap:6px;text-transform:capitalize;color:var(--foil)}
+#chat .mes_text .hsk-ascension .hsk-path-name .hsk-crest {position:static;width:17px;height:17px;max-width:none;filter:none}
+@keyframes hsk-horizon-open {from{transform:scaleX(.08);opacity:.1}to{transform:scaleX(1);opacity:1}}
+@keyframes hsk-orb-open {from{transform:scale(.84);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes hsk-emblem-open {from{transform:translateY(8px) scale(.94);opacity:0}to{transform:none;opacity:1}}
+
+@media (prefers-reduced-motion:reduce) {
+  #chat .mes_text .bc-hsr-skill-card,#chat .mes_text .bc-hsr-skill-card *,#chat .mes_text .bc-hsr-skill-card ::before,#chat .mes_text .bc-hsr-skill-card ::after {animation:none!important}
+}
+
+.bc-hsr-mission-popup, .bc-hsr-relation-popup {
+  --hsr-popup-gold: #ffe3ad; color: #f8f0dd;
+  background: linear-gradient(140deg,#29202c,#171421 69%);
+  border: 1px solid #a89572; border-radius: 16px 5px 16px 5px;
+  box-shadow: 0 18px 55px #08050acc;
+  font: 400 .92rem/1.5 system-ui,sans-serif;
+}
+.bc-hsr-mission-popup { width: min(410px, calc(100vw - 26px)); padding: 1rem; max-height: min(75dvh,620px); box-sizing: border-box; }
+.bc-hsr-mission-popup::backdrop { background: #0b0712ab; }
+.bc-hsr-mission-popup h2 { margin: 0; font-size: 1.3rem; color: #fff6df; overflow-wrap: anywhere; }
+.bc-hsr-mission-popup small { color: var(--hsr-popup-gold); }
+.bc-hsr-mission-choices { display: grid; gap: 6px; }
+.bc-hsr-mission-choices small { display: block; }
+.bc-hsr-mission-popup footer { display: flex; justify-content: end; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.bc-hsr-mission-popup button, .bc-hsr-relation-popup button {
+  padding: 7px 10px; border: 1px solid #97805e; border-radius: 6px;
+  color: #fff2d7; background: #382d37; font: inherit; cursor: pointer;
+}
+.bc-hsr-mission-popup button:hover, .bc-hsr-relation-popup button:hover { border-color: var(--hsr-popup-gold); }
+.bc-hsr-mission-popup [data-action="choose"] { text-align: left; }
+.bc-hsr-mission-popup [data-action="track"] { background: var(--hsr-popup-gold); color: #271d29; }
+.bc-hsr-relation-popup {
+  position: fixed; inset: var(--bc-notice-top, 12px) max(12px, env(safe-area-inset-right)) auto auto;
+  z-index: 2147483647; width: min(320px, calc(100vw - 24px)); margin:0; padding: 9px; box-sizing: border-box;
+}
+.bc-hsr-relation-popup[hidden] {display:none}
+@media (max-width:560px), (pointer:coarse) {
+  :is(.bc-hsr-relation-popup,.th-relation-popup) {
+    inset:var(--bc-notice-top, max(12px, env(safe-area-inset-top))) 0 auto;
+    width:min(352px, var(--bc-notice-width, calc(100vw - 24px)));
+    margin:0 auto;
+  }
+}
+.bc-hsr-relation-popup header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.bc-hsr-relation-popup header button { padding: 3px 6px; border-color: transparent; background: transparent; }
+.bc-hsr-relation-list { display: grid; gap: 7px; margin-top: 6px; max-height: 40vh; overflow: auto; }
+.bc-hsr-relation-item { display: flex; align-items: center; gap: 8px; padding: 4px; border-top: 1px solid #736858; }
+.bc-hsr-relation-item > div { display: grid; }
+.bc-hsr-relation-item .bcp-av { position: relative; flex: none; display: grid; place-items: center; width: 35px; height: 35px; overflow: hidden; border-radius: 50%; border: 1px solid #b8a984; }
+.bc-hsr-relation-item .bcp-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.bc-hsr-relation-item .rise { color: #b8f3d5; }
+.bc-hsr-relation-item .fall { color: #ffd0ca; }

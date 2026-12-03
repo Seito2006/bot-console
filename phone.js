@@ -1,3 +1,5 @@
+import { storyMetadata } from './story-metadata.js';
+
 export const MAX_MSGS = 400;
 export const PROMPT_MSGS = 40;
 export const SHARE_MSGS = 16;
@@ -66,7 +68,7 @@ const lineOf = (m, user, char) => `[${stamp(m)}] ${m.from === 'me' ? user : char
 const NOISE = '(?:HI3_[A-Za-z]+|HI_Char|TH_PROJECT_HUD|Personnel_Dossier|BC|think(?:ing)?|thought|reasoning|analysis|status|hud)';
 
 export function stripNoise(text) {
-  let s = String(text ?? '');
+  let s = storyMetadata(text);
   s = s.replace(/<!--[\s\S]*?-->/g, ' ');
   s = s.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' ');
   s = s.replace(new RegExp(`<(${NOISE})\\b[^>]*>[\\s\\S]*?<\\/\\1>`, 'gi'), ' ');
@@ -239,9 +241,9 @@ export function phoneContextBlock(phone, user) {
 const BCT_RE = /<!--\s*BCT\b([\s\S]*?)-->/gi;
 
 export function parseThoughts(text) {
-  const blocks = [...String(text ?? '').matchAll(BCT_RE)];
+  const blocks = [...storyMetadata(text).matchAll(BCT_RE)];
   if (!blocks.length) return null;
-  const out = {};
+  const out = Object.create(null);
   for (const line of blocks[blocks.length - 1][1].split(/\r?\n/)) {
     const m = line.match(/^\s*[-*•]?\s*([^:：\n]{1,60}?)\s*[:：]\s*(\S[\s\S]*?)\s*$/);
     if (m) out[m[1].trim()] = m[2].trim();
@@ -255,7 +257,7 @@ export function latestThoughts(chat) {
     const m = list[i];
     if (!m || m.is_user || m.is_system) continue;
     const map = parseThoughts(m.mes);
-    return map ? { at: i, map } : null;
+    return map && Object.keys(map).length ? { at: i, map } : null;
   }
   return null;
 }

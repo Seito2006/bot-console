@@ -31,7 +31,7 @@ function hasCardContent(card, candidate) {
 function canRepairVersion(card, candidate) {
   return candidate.folder === 'hsr' && compareVersion(card, candidate) < 0 &&
     (trackedVersion(card) === candidate.version ||
-      (candidate.preserveCardFrom && visibleVersion(card) === candidate.preserveCardFrom)) &&
+      (Array.isArray(candidate.preserveCardFrom) && candidate.preserveCardFrom.includes(visibleVersion(card)))) &&
     hasCardContent(card, candidate);
 }
 
@@ -76,9 +76,10 @@ async function bundledConfig() {
 
 const bundledUrl = (name, folder) => new URL(`./bots/${folder ? folder + '/' : ''}${encodeURIComponent(name)}`, import.meta.url);
 
-const obsoleteHsrPhoneRegex = script => /\bHSR_PHONE\b/i.test(script?.findRegex || '');
-const obsoleteHsrPhoneEntry = entry => /\bHSR_PHONE\b/i.test(entry?.content || '') &&
-  (entry.comment?.trim() === 'มือถือ' || /ASTRALLINK TERMINAL PROTOCOL/i.test(entry.content));
+const obsoleteHsrRegex = script => /\bHSR_(?:PHONE|SKILL)\b/i.test(script?.findRegex || '');
+const obsoleteHsrEntry = entry => /\bHSR_PHONE\b/i.test(entry?.content || '') &&
+  (entry.comment?.trim() === 'มือถือ' || /ASTRALLINK TERMINAL PROTOCOL/i.test(entry.content)) ||
+  (nameKey(entry?.comment) === 'skill trigger' && /\bHSR_SKILL\b/i.test(entry?.content || ''));
 
 function findLoreEntry(entries, comment) {
   return Object.keys(entries).find(key => {
@@ -105,7 +106,7 @@ function loreEntryContent(existing, bundled, controls) {
 }
 
 function needsLoreRepair(existing, bundled, controls) {
-  if (Object.values(existing).some(obsoleteHsrPhoneEntry)) return true;
+  if (Object.values(existing).some(obsoleteHsrEntry)) return true;
   return Object.values(bundled).some(entry => {
     const managed = controls.includes(entry.comment);
     if (!managed && entry.comment !== 'NPC List') return false;
@@ -115,7 +116,7 @@ function needsLoreRepair(existing, bundled, controls) {
 }
 
 function mergeLorebook(existing, bundled, controls) {
-  const entries = Object.fromEntries(Object.entries(existing.entries).filter(([, entry]) => !obsoleteHsrPhoneEntry(entry)));
+  const entries = Object.fromEntries(Object.entries(existing.entries).filter(([, entry]) => !obsoleteHsrEntry(entry)));
   let nextId = Math.max(-1, ...Object.keys(entries).map(Number).filter(Number.isSafeInteger)) + 1;
   for (const [id, entry] of Object.entries(bundled.entries)) {
     const match = findLoreEntry(entries, entry.comment);
@@ -148,7 +149,7 @@ function missingLibraryTags(context, avatar, config) {
 function repairEmbeddedBook(current, bundled, controls) {
   const source = bundled.data.character_book;
   const book = current.data?.character_book;
-  const entries = Array.isArray(book?.entries) ? book.entries.filter(entry => !obsoleteHsrPhoneEntry(entry)) : [];
+  const entries = Array.isArray(book?.entries) ? book.entries.filter(entry => !obsoleteHsrEntry(entry)) : [];
   let nextId = Math.max(-1, ...entries.map(entry => entry.id).filter(Number.isSafeInteger)) + 1;
   for (const entry of source.entries.filter(entry => controls.includes(entry.comment) || entry.comment === 'NPC List')) {
     const index = findLoreEntry(entries, entry.comment);
@@ -328,7 +329,7 @@ export function createBotUpdater(context, onChange, generating) {
             const embedded = current.data?.character_book?.entries || [];
             const repairEmbedded = needsLoreRepair(embedded, bundled.entries, config.lorebookControls);
             const scripts = current.data?.extensions?.regex_scripts;
-            const repairRegex = Array.isArray(scripts) && scripts.some(obsoleteHsrPhoneRegex);
+            const repairRegex = Array.isArray(scripts) && scripts.some(obsoleteHsrRegex);
             if (repairVersion || repairLorebook || repairTags || repairEmbedded || repairLibraryTags || repairRegex) {
               return { offer: { ...config, avatar, repairVersion, repairLorebook, repairTags, repairEmbedded, repairLibraryTags, repairRegex } };
             }
@@ -418,7 +419,7 @@ export function createBotUpdater(context, onChange, generating) {
             : current;
           if (candidate.repairRegex && Array.isArray(card.data?.extensions?.regex_scripts)) {
             const extensions = card.data.extensions;
-            const regex_scripts = extensions.regex_scripts.filter(script => !obsoleteHsrPhoneRegex(script));
+            const regex_scripts = extensions.regex_scripts.filter(script => !obsoleteHsrRegex(script));
             card = { ...card, data: { ...card.data, extensions: { ...extensions, regex_scripts } } };
           }
           saved = await saveCard(card, current, candidate);

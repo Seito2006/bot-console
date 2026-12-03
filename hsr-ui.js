@@ -19,7 +19,7 @@ export const HSR_TABS = [
 
 const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i>`;
 const message = text => `<p class="hsr-empty">${esc(text)}</p>`;
-const missionStatus = { open: 'รอเลือกแนวทาง', active: 'กำลังดำเนินการ', done: 'สำเร็จ', failed: 'ไม่สำเร็จ' };
+const missionStatus = { open: 'รอเลือกแนวทาง', active: 'กำลังดำเนินการ', done: 'สำเร็จ', failed: 'ไม่สำเร็จ', declined: 'ปฏิเสธ' };
 
 export function hsrSkillRow(skill) {
   return `<details class="hsr-skill">

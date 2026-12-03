@@ -35,10 +35,15 @@ import {
 import { touhouLocalBoard, touhouMissionDetails, touhouPendingMissions } from './touhou-missions.js';
 import { registerTouhouSkillCards } from './touhou-skills.js';
 import { registerTouhouHeaders } from './touhou-headers.js';
+import { hsrSkillPrompt, registerHsrSkillCards } from './hsr-skill-cards.js';
+import { hsrContactName, storyMetadata } from './story-metadata.js';
+import { downloadChatBackup, readChatBackup, restoreCampaign, serializeCampaign, storeChatBackup } from './chat-backup.js';
+import { createHsrStoryPopups, hideRelationshipNotice, showRelationshipNotice } from './hsr-popups.js';
+import { hsrTransformationPrompt, registerHsrTransformation } from './hsr-transformation.js';
 import { collectTouhouRelationshipChanges, touhouRelationshipChangeHtml } from './touhou-relationships.js';
 
 const EXT_ID = 'bot_console';
-let refreshTouhouHeaders;
+let hsrPopups, refreshHsrSkillCards, syncHsrTransformation, refreshTouhouHeaders;
 const TOP_KEY = 'bc_fab_top';
 const CFG_KEY = 'bc_settings';
 const POS_KEY = 'bc_fab_pos';
@@ -58,7 +63,7 @@ const TABS = [
   { id: 'social', label: 'ฟีด', icon: 'fa-bullhorn' },
 ];
 
-const TOUHOU_TABS = ['player', 'rel', 'phone', 'mission', 'shop', 'ui', 'settings']
+const TOUHOU_TABS = ['player', 'rel', 'phone', 'mission', 'shop', 'social', 'ui', 'settings']
   .map(id => TABS.find(tab => tab.id === id))
   .map(tab => tab.id === 'phone' ? { ...tab, label: 'แชท' } : tab);
 const isTouhou = () => cur?.profile.id === 'touhou';
@@ -228,20 +233,48 @@ function seenForm(c, avatar) {
   return seenCache.get(k);
 }
 
-function computeConsoleState(profile, chat, meta, onReply) {
-  const source = ['hsr', 'touhou'].includes(profile.id)
+function computeConsoleState(profile, chat, meta, onReply, baseline) {
+  const source = baseline ? { ...profile, defaults: baseline } : ['hsr', 'touhou'].includes(profile.id)
     ? { ...profile, defaults: { ...profile.defaults, rel: meta.customRel } }
     : profile;
   return computeState(source, chat, meta.manual, onReply);
+}
+
+function chatViewKey(c, md) {
+  const chatId = md ? c.getCurrentChatId?.() ?? c.chatId : null;
+  const owner = c.groupId || c.characters?.[c.characterId]?.avatar || c.characterId;
+  return chatId != null && chatId !== '' ? JSON.stringify([c.groupId ? 'group' : 'character', owner, chatId]) : md;
+}
+
+function mergeHsrPhoneAliases(phone) {
+  let changed = false;
+  for (const [key, thread] of Object.entries(phone.threads)) {
+    const name = hsrContactName(thread.name);
+    const canonical = keyOf(name);
+    if (canonical === key) continue;
+    const target = phone.threads[canonical];
+    if (!target) phone.threads[canonical] = { ...thread, name };
+    else {
+      const ids = new Set(target.msgs.map(message => message.id));
+      target.msgs = [...target.msgs, ...thread.msgs.filter(message => !ids.has(message.id))]
+        .sort((a, b) => a.at - b.at || a.ts - b.ts);
+      target.unread += thread.unread || 0;
+      target.updated = Math.max(target.updated || 0, thread.updated || 0);
+    }
+    for (const receipt of Object.values(phone.turnReceipts || {})) {
+      if (keyOf(receipt.contact) === key) receipt.contact = name;
+    }
+    delete phone.threads[key];
+    changed = true;
+  }
+  return changed;
 }
 
 function rebuild() {
   seenCache.clear();
   const c = ctx();
   const md = hasChat() ? c.chatMetadata : null;
-  const chatId = md ? c.getCurrentChatId?.() ?? c.chatId : null;
-  const owner = c.groupId || c.characters?.[c.characterId]?.avatar || c.characterId;
-  const chatKey = chatId != null && chatId !== '' ? JSON.stringify([c.groupId ? 'group' : 'character', owner, chatId]) : md;
+  const chatKey = chatViewKey(c, md);
   const changedView = chatKey !== lastChatKey;
   lastChatKey = chatKey;
   const changedChat = md !== lastMd;
@@ -258,8 +291,10 @@ function rebuild() {
     shopForm = null; missionForm = null; apptForm = null; giftFor = null; hideNotify();
   }
   const previous = cur?.profile.id;
+  const previousHsr = !changedChat && !changedView && previous === 'hsr' ? cur : null;
   const previousRelations = previous === "touhou" && !changedChat && !changedView ? cur.state.rel || {} : null;
   const profile = resolveProfile();
+  syncHsrTransformation?.();
   if (previous === 'touhou' && profile?.id !== 'touhou') {
     clearTouhouRelationshipPopup();
     pendingRelationshipChanges.clear();
@@ -270,6 +305,8 @@ function rebuild() {
     tab = 'home'; hsrLocation = ''; editing = null; imgMenu = null; urlFor = null; skillForm = null; relForm = null;
   }
   if (!profile) {
+    hsrPopups?.update(null, null);
+    refreshHsrSkillCards?.();
     clearTouhouRelationshipPopup();
     pendingRelationshipChanges.clear();
     cur = null;
@@ -309,26 +346,32 @@ function rebuild() {
       listingLocations.push([message, turn.player?.location]);
     }
   };
-  const state = computeConsoleState(profile, chat, meta, onReply);
-  cur = { profile, state, stock: hsr ? hsrStoryStock(listingLocations) : storyStock(listingLocations) };
-  if (hsr) cur.journey = readJourney(chat);
+  const baseline = restoreCampaign(meta.campaign);
+  const turns = campaignChat(chat, meta);
+  const state = computeConsoleState(profile, turns, meta, onReply, baseline?.state);
+  cur = { profile, state, baseline, stock: hsr ? hsrStoryStock(listingLocations, baseline?.stock) : storyStock(listingLocations, baseline?.stock) };
+  if (hsr) cur.journey = readJourney(turns, baseline?.journey);
   mergeCustomRel(cur.state, meta);
   mergeCustomMission(cur.state, meta);
   if (isTouhou() && previousRelations && !branch.rewound) collectTouhouRelationshipChanges(previousRelations, cur.state.rel, pendingRelationshipChanges);
   awardActivity();
-  cur.bag = readTurns(chat, meta.shop, shopCatalog(profile, meta.shop), { replyStamps });
-  cur.feed = readSocial(chat, replyStamps);
+  recoverRecentPoints(c, meta);
+  cur.bag = readTurns(turns, meta.shop, shopCatalog(profile, meta.shop), { replyStamps, baseline: baseline?.bag });
+  cur.feed = readSocial(turns, replyStamps, baseline?.feed);
+  cur.socialStamps = replyStamps;
   if (giftFor && !(cur.bag.inv[giftFor] > 0)) giftFor = null;
-  const contacts = [...Object.values(meta.phone.threads).map(th => th.name), ...Object.keys(cur.state.rel || {})];
+  const contacts = [...Object.keys(cur.state.rel || {}), ...Object.values(meta.phone.threads).map(th => th.name)];
+  const migrated = hsr && mergeHsrPhoneAliases(meta.phone);
   const changed = syncTurnTexts(meta.phone, cur.bag.messages, {
-    contact: name => contacts.find(n => keyOf(n) === keyOf(name)) || contacts.find(n => sameName(n, name)) || name,
+    contact: name => hsr ? hsrContactName(name) :
+      contacts.find(n => keyOf(n) === keyOf(name)) || contacts.find(n => sameName(n, name)) || name,
     visible: phoneVisible,
     stamp: storyStamp(),
     incoming: (name, event) => {
       if (!changedChat && !branch.rewound && !open && event.at === chat.length) showNotify(name, event.text);
     },
   });
-  if (changed || branch.dirty) save();
+  if (changed || migrated || branch.dirty) save();
   try { rememberForms(); } catch (e) { console.warn('[Bot Console] form memory failed', e); }
   try { pruneEvents(); cur.appts = collectAppts(); checkAppts(); } catch (e) { console.warn('[Bot Console] appointments failed', e); }
   applyUi();
@@ -338,6 +381,8 @@ function rebuild() {
   updateVisibility();
   syncTouhouMissionPopup();
   showTouhouRelationshipChanges();
+  hsrPopups?.update(branch.rewound ? null : previousHsr, hsr ? cur : null);
+  refreshHsrSkillCards?.();
   refreshTouhouHeaders?.();
 }
 
@@ -516,8 +561,13 @@ function hereStatus(name) {
 
 function thoughtOf(name) {
   if (!cur) return '';
-  if (cur.bct === undefined) cur.bct = latestThoughts(storyChat());
-  return cur.bct ? thoughtFor(cur.bct.map, name, findChar(name)?.mentions) : '';
+  if (cur.bct === undefined) cur.bct = campaignThoughts();
+  if (!cur.bct) return '';
+  if (cur.journey) {
+    const target = keyOf(hsrContactName(name));
+    return Object.entries(cur.bct.map).find(([speaker]) => keyOf(hsrContactName(speaker)) === target)?.[1] || '';
+  }
+  return thoughtFor(cur.bct.map, name, findChar(name)?.mentions);
 }
 
 function applyThoughtPrompt(off = false) {
@@ -580,7 +630,7 @@ function applyShopCtx(off = false) {
     if (sh) {
       const input = storyChat(c);
       const bag = input.at(-1)?.extra?.bcBagTurn
-        ? readTurns(input, sh, shopCatalog(cur.profile, sh), { beforeReply: true }) : cur.bag;
+        ? readTurns(campaignChat(input, getMeta()), sh, shopCatalog(cur.profile, sh), { beforeReply: true, baseline: cur.baseline?.bag }) : cur.bag;
       text = shopContextBlock({ balance: balanceOf(), currency: shopCfg().currency, ...bag, user: userName(), stock: shopShelf(sh).items, storyShop: cur.profile.id === 'hi3' });
     }
   }
@@ -654,6 +704,16 @@ function storyChat(c = ctx()) {
   const chat = c.chat || [];
   return pendingReply && pendingReply.metadata === c.chatMetadata ? chat.slice(0, pendingReply.index) : chat;
 }
+
+function campaignChat(chat, meta) {
+  const start = meta?.campaign?.start;
+  return start ? chat.map((message, index) => index < start ? null : message) : chat;
+}
+
+function campaignThoughts() {
+  const turns = campaignChat(storyChat(), getMeta());
+  return latestThoughts(turns) || (turns.some(message => message && !message.is_user && !message.is_system) ? null : cur.baseline?.thoughts || null);
+}
 let quietTasks = 0;
 
 function applyTurnPrompt(off) {
@@ -664,7 +724,7 @@ function applyTurnPrompt(off) {
   const playerText = latest?.is_user && !latest.is_system ? latest.mes : '';
   const extra = [];
   if (enabled && socialEnabled()) {
-    extra.push(socialPrompt(readSocial(chat), ambientPost));
+    extra.push(socialPrompt(readSocial(campaignChat(chat, getMeta()), cur.socialStamps, cur.baseline?.feed), ambientPost));
     const phone = getMeta()?.phone?.auto;
     if (phone?.on) {
       const interval = Math.max(1, Number(phone.every) || 3);
@@ -683,7 +743,9 @@ function applyJourneyPrompt(off = false) {
   const c = ctx();
   const chat = storyChat(c);
   const enabled = cur?.journey && !off && !['quiet', 'impersonate'].includes(generationType);
-  c.setExtensionPrompt?.(EXT_ID + '_hsr_journey', enabled ? journeyPrompt(cur.journey, cur.state.rel, readTrailblazer(chat)) : '',
+  c.setExtensionPrompt?.(EXT_ID + '_hsr_journey', enabled ?
+    [journeyPrompt(cur.journey, cur.state.rel, readTrailblazer(chat, cur.baseline?.trailblazer)), hsrSkillPrompt, hsrTransformationPrompt,
+      'End each in-character reply with a complete <Hsr_Status> JSON block after all hidden comments. Carry forward known values for name, title, condition, path, outfit and held_item; hp and stamina use numeric current/max objects. Omit unknown values. Emit protocol tags and HTML comments directly, without Markdown fences or backslashes. Use established contact names in protocol fields even when localizing narration.'].join('\n\n') : '',
     c.extension_prompt_types?.IN_CHAT ?? 1, 1, false, c.extension_prompt_roles?.SYSTEM ?? 0);
 }
 
@@ -1840,6 +1902,11 @@ function danmakuLessonRows(name, bond) {
 function viewRel() {
   const { state, profile } = cur;
   const list = Object.entries(state.rel || {});
+  if (cur.bct === undefined) cur.bct = campaignThoughts();
+  const latest = Object.entries(cur.bct?.map || {});
+  const thoughts = !latest.length || getMeta().thoughtsOn === false ? '' :
+    `<details class="bc-card"><summary>ความคิดในฉากล่าสุด</summary>${latest.map(([name, text]) =>
+      `<p><b>${esc(cur.journey ? hsrContactName(name) : name)}</b><br>${esc(text)}</p>`).join('')}</details>`;
   const defMax = Number(profile.bondMax) || 100;
   const head = `<div class="bc-sec"><span>ตัวละครที่ผูกพัน</span><em class="bc-count">${list.length}</em><i class="bc-fill"></i>
     <button class="bc-btn sm" data-act="relNew"><i class="fa-solid fa-user-plus"></i>เพิ่ม</button></div>`;
@@ -1851,7 +1918,7 @@ function viewRel() {
           <div class="bc-btns"><button class="bc-btn" data-primary data-act="relCreate">เพิ่มตัวละคร</button>
           <button class="bc-btn ghost" data-act="cancelForm">ยกเลิก</button></div></div>`
       : '';
-  if (!list.length) return head + newForm + empty(cur.journey || isTouhou()
+  if (!list.length) return thoughts + head + newForm + empty(cur.journey || isTouhou()
     ? 'ความสัมพันธ์จะปรากฏเมื่อมีการบันทึกในเรื่อง หรือกด “เพิ่ม” เพื่อใส่เอง'
     : 'ยังไม่มีตัวละคร<br>กด “เพิ่ม” หรือให้บอทส่งแท็ก <code>HI_Char</code>');
 
@@ -1905,7 +1972,7 @@ function viewRel() {
         <div class="bc-bar seg"><i style="width:${pct}%"></i></div></div></div>${edit}${imgMenuHtml(key, strip)}${isTouhou() ? danmakuLessonRows(name, bondScore(bond)) : ''}${thoughtOpen === name ? thoughtHtml(name) : ''}</div>`;
     })
     .join('');
-  return head + hint + newForm + cards;
+  return thoughts + head + hint + newForm + cards;
 }
 
 const stOf = (m) => {
@@ -1925,31 +1992,60 @@ function missionFormHtml(id) {
     <button class="bc-btn ghost" data-act="cancelForm">ยกเลิก</button></div></div>`;
 }
 
-function awardActivity(replyIndex = null) {
+function activityChat(c, chatId) {
+  const character = c.groupId ? ['group', c.groupId] : ['character', c.characters?.[c.characterId]?.avatar || c.name2];
+  return c.chatMetadata?.[EXT_ID]?.activitySource || JSON.stringify([...character, chatId]);
+}
+
+const rewardInFlight = new WeakSet();
+
+function recoverRecentPoints(c, meta) {
+  if (meta.pointRecoveryVersion || rewardInFlight.has(meta) || !progressStore) return;
+  const indices = [];
+  for (let i = c.chat.length - 1; i >= (meta.campaign?.start || 0) && indices.length < 3; i--) {
+    const message = c.chat[i];
+    if (message?.is_user && !message.is_system && message.mes?.trim()) indices.unshift(i);
+  }
+  if (!indices.length) return;
+  rewardInFlight.add(meta);
+  void awardActivity(indices).then(success => {
+    if (success && ctx().chatMetadata?.[EXT_ID] === meta) {
+      meta.pointRecoveryVersion = 1;
+      save();
+    }
+  }).finally(() => rewardInFlight.delete(meta));
+}
+
+async function awardActivity(playerIndices = []) {
   const c = ctx();
   const chatId = c.getCurrentChatId?.() ?? c.chatId;
-  if (!progressStore || !cur || chatId == null || ctx().chatMetadata !== lastMd) return;
-  const character = c.groupId ? ['group', c.groupId] : ['character', c.characters?.[c.characterId]?.avatar || c.name2];
-  const chat = JSON.stringify([...character, chatId]);
+  if (!progressStore || chatId == null) return false;
+  const chat = activityChat(c, chatId);
   const cached = progressStore.get();
-  const missions = Object.entries(cur.state.mission || {})
+  const missions = Object.entries(c.chatMetadata === lastMd ? cur?.state?.mission || {} : {})
     .filter(([id, mission]) => (mission.completed || stOf(mission) === 'done') && !Object.hasOwn(cached.missions, JSON.stringify([chat, id])))
+    .filter(([id]) => !cur?.baseline?.completed?.includes(id))
     .map(([id, mission]) => [id, mission.completionRank || mission.rank]);
-  let reply;
-  if (replyIndex !== null && hasName(c, REQUIRED_NAME)) {
-    let playerIndex = replyIndex - 1;
-    while (playerIndex >= 0 && c.chat[playerIndex]?.is_system) playerIndex--;
-    const player = c.chat[playerIndex];
-    if (player?.is_user) reply = [playerIndex, player.send_date ?? ''];
-    if (reply && Object.hasOwn(cached.replies, JSON.stringify([chat, reply]))) reply = null;
-  }
-  if (!missions.length && !reply) return;
-  void progressStore.update(account => {
-    const result = grantActivity(account, chat, missions, reply);
-    return (result.xp || result.points) ? result : false;
-  }).then(result => {
-    if (result?.levels) toast('success', `เลเวลอัป! +${result.levels * POINTS_PER_LEVEL} Point`);
+  const replies = playerIndices.flatMap(index => {
+    if (!Number.isInteger(index) || index < (c.chatMetadata?.[EXT_ID]?.campaign?.start || 0)) return [];
+    const player = c.chat[index];
+    if (!player?.is_user || player.is_system || !player.mes?.trim()) return [];
+    const key = [index, player.send_date ?? ''];
+    return Object.hasOwn(cached.replies, JSON.stringify([chat, key])) ? [] : [key];
   });
+  if (!missions.length && !replies.length) return true;
+  try {
+    const result = await progressStore.update(account => {
+      const outcome = grantActivity(account, chat, missions, replies[0]);
+      for (const reply of replies.slice(1)) outcome.points += grantActivity(account, chat, [], reply).points;
+      return outcome;
+    });
+    if (result?.levels) toast('success', `เลเวลอัป! +${result.levels * POINTS_PER_LEVEL} Point`);
+    return !!result;
+  } catch (error) {
+    console.warn('[Bot Console] points update failed', error);
+    return false;
+  }
 }
 
 function accountCard() {
@@ -2190,16 +2286,16 @@ function mountTouhouMissionPopup() {
 
 function clearTouhouRelationshipPopup() {
   clearTimeout(relationPopupTimer);
-  if (relationPopup) relationPopup.hidden = true;
+  if (relationPopup) hideRelationshipNotice(relationPopup);
 }
 
 function showTouhouRelationshipChanges() {
   if (!relationPopup || !isTouhou() || !pendingRelationshipChanges.size || missionPopup?.open ||
       generationType || isGenerating() || quietTasks || document.hidden) return;
   relationPopup.dataset.skin = activeSkin();
-  relationPopup.hidden = false;
   relationPopup.querySelector('.th-relation-status').innerHTML = [...pendingRelationshipChanges.values()]
     .map(change => touhouRelationshipChangeHtml(change, avatarCircle(change.name, relOf(change.name)))).join('');
+  showRelationshipNotice(relationPopup);
   pendingRelationshipChanges.clear();
   clearTimeout(relationPopupTimer);
   relationPopupTimer = setTimeout(clearTouhouRelationshipPopup, 7200);
@@ -2208,6 +2304,7 @@ function showTouhouRelationshipChanges() {
 function mountTouhouRelationshipPopup() {
   relationPopup = document.createElement('aside');
   relationPopup.className = 'th-relation-popup';
+  relationPopup.setAttribute('popover', 'manual');
   relationPopup.hidden = true;
   relationPopup.setAttribute('aria-label', 'ความสัมพันธ์เปลี่ยนแปลง');
   relationPopup.innerHTML = `
@@ -2248,9 +2345,9 @@ function viewMission() {
 
 function collectAppts() {
   const meta = getMeta();
-  const out = [];
-  const seen = new Set();
-  for (const m of ctx().chat || []) {
+  const out = (cur.baseline?.appointments || []).map(a => ({ ...a, ...meta.apptState[a.key] }));
+  const seen = new Set(out.map(a => a.key));
+  for (const m of campaignChat(ctx().chat || [], meta)) {
     if (!m || m.is_user || m.is_system) continue;
     for (const a of parseAppts(m.mes)) {
       const key = apptKey(a);
@@ -2416,17 +2513,18 @@ function viewPhone() {
   return `<div class="bcp">${phoneName ? viewPhoneThread() : viewPhoneList()}</div>`;
 }
 
-const socialEnabled = () => ['hi3', 'hsr'].includes(cur?.profile.id);
+const socialEnabled = () => ['hi3', 'hsr', 'touhou'].includes(cur?.profile.id);
 
 function viewSocial() {
   return socialView(cur.feed, socialThread, socialDraft, userName(),
-    (name, player) => player ? avatarCircle(name, { avatar: getMeta().me.avatar || getPersonaAvatarUrl() }) : avatarCircle(name, relOf(name)));
+    (name, player) => player ? avatarCircle(name, { avatar: getMeta().me.avatar || getPersonaAvatarUrl() }) : avatarCircle(name, relOf(name)),
+    getMeta().socialReactions, cur.profile.id);
 }
 
 const isDisplayOnly = (s) => !!s.markdownOnly && !s.promptOnly;
 
 const HIDE_FROM_LIST = [/^reg[ae]x\s*hide$/i, /^omega console/i, /^personnel create$/i, /^dossier$/i];
-const HSR_HIDE_FROM_LIST = /^(?:Trailblaze Dossier|Phone|Trailblaze Create)$/i;
+const HSR_HIDE_FROM_LIST = /^(?:Trailblaze Dossier|Phone|Trailblaze Create|Skill)$/i;
 
 function listRegex() {
   const c = ctx();
@@ -2715,6 +2813,69 @@ function memorySettings() {
       ${premium() ? (memReady ? '' : `<div class="bc-locknote"><i class="fa-solid fa-circle-info"></i>${memMissing ? 'ไม่พบไฟล์ memory.js ของ Premium ในโฟลเดอร์ส่วนเสริม' : 'SillyTavern เวอร์ชันนี้ไม่รองรับ (ใช้ได้กับ Chat Completion)'}</div>`) : '<div class="bc-locknote"><i class="fa-solid fa-lock"></i>สำหรับ Premium Version</div>'}</div>`;
 }
 
+function exportActiveChat() {
+  const c = ctx();
+  const id = c.getCurrentChatId?.() ?? c.chatId;
+  if (!cur || !id || isGenerating()) {
+    toast('warning', 'เปิดแชทและรอให้บอทตอบจบก่อนส่งออก');
+    return;
+  }
+  const data = structuredClone(getMeta());
+  delete data.replyBranches;
+  delete data.activitySource;
+  delete data.pointRecoveryVersion;
+  data.manual = [];
+  data.shop.inv = { ...cur.bag.inv };
+  data.shop.adjustments = [];
+  delete data.phone.turnReceipts;
+  if (data.phone.auto) data.phone.auto.lastLen = 0;
+  for (const thread of Object.values(data.phone.threads)) {
+    for (const message of thread.msgs) message.at = 0;
+  }
+  for (const event of data.events) event.at = 0;
+  data.campaign = serializeCampaign({
+    state: cur.state, journey: cur.journey, stock: cur.stock, feed: cur.feed,
+    bag: { held: cur.bag.held, names: cur.bag.names },
+    appointments: cur.appts?.filter(appointment => appointment.src === 'bot'),
+    thoughts: campaignThoughts(),
+    trailblazer: readTrailblazer(storyChat(), cur.baseline?.trailblazer),
+    completed: Object.entries(cur.state.mission || {}).filter(([, mission]) => mission.completed || stOf(mission) === 'done')
+      .map(([id]) => id),
+  });
+  downloadChatBackup(data, cur.profile.id, id);
+}
+
+let chatImportBusy = false;
+async function importActiveChat(file) {
+  const c = ctx();
+  const id = c.getCurrentChatId?.() ?? c.chatId;
+  const destination = chatViewKey(c, c.chatMetadata);
+  if (!cur || !id || chatImportBusy || isGenerating()) {
+    toast('warning', 'เปิดแชทปลายทางและรอให้บอทตอบจบก่อนนำเข้า');
+    return;
+  }
+  chatImportBusy = true;
+  try {
+    const data = readChatBackup(await file.text());
+    if (data.profile !== resolveProfile()?.id) throw new Error('กรุณาเลือกแชทของบอทประเภทเดียวกับไฟล์สำรอง');
+    const current = ctx();
+    if (chatViewKey(current, current.chatMetadata) !== destination || isGenerating()) {
+      throw new Error('แชทปลายทางเปลี่ยนระหว่างอ่านไฟล์');
+    }
+    if (!window.confirm('ใช้สถานะจากไฟล์แทนข้อมูล Extension ของแชทนี้หรือไม่?')) return;
+    data.consoleData.campaign.start = current.chat.length;
+    for (const event of data.consoleData.events || []) event.at = current.chat.length;
+    if (data.consoleData.phone?.auto) data.consoleData.phone.auto.lastLen = current.chat.length;
+    await storeChatBackup(current, id, EXT_ID, data.consoleData);
+    if (chatViewKey(ctx(), ctx().chatMetadata) === destination) await ctx().reloadCurrentChat();
+    toast('success', 'นำเข้าข้อมูล Extension แล้ว');
+  } catch (error) {
+    toast('error', error?.message || 'นำเข้าแชทไม่สำเร็จ');
+  } finally {
+    chatImportBusy = false;
+  }
+}
+
 function consoleSettings() {
   return `<div class="bc-card"><div class="bc-h">ปุ่ม Console</div>
       <div class="bc-opt"><div><div class="bc-ot">ล็อคปุ่มไว้ข้างจอ</div></div>
@@ -2724,6 +2885,11 @@ function consoleSettings() {
       <div class="bc-rng"><div class="bc-line"><span>ความโปร่งใส</span><b id="bc-v-transparent">${cfg.transparent}%</b></div>
         <input type="range" min="0" max="70" step="5" value="${cfg.transparent}" data-cfg="transparent"></div>
       <button class="bc-segb" data-act="fabReset"><i class="fa-solid fa-arrows-to-dot"></i>รีเซ็ตตำแหน่งและขนาดปุ่ม</button></div>
+    <div class="bc-card"><div class="bc-h">สำรองข้อมูล Extension</div>
+      <div class="bc-dim">ถ่ายโอนสถานะผู้เล่น ความสัมพันธ์ ภารกิจ และข้อมูลในคอนโซลไปต่อในแชทใหม่</div>
+      <button class="bc-segb" data-act="exportChat">ส่งออก JSON</button>
+      <button class="bc-segb" data-act="chooseChatBackup">นำเข้า JSON</button>
+      <input hidden type="file" accept=".json,application/json" data-act="importChat"></div>
     ${cur.journey ? '' : `<div class="bc-card"><div class="bc-h">ซิงค์ข้อมูล</div>
       <button class="bc-segb" data-act="syncServer"><i class="fa-solid fa-cloud-arrow-down"></i>ซิงค์แต้ม/ตั้งค่ากับเซิร์ฟเวอร์</button>
       <button class="bc-segb" data-act="syncNow"><i class="fa-solid fa-rotate"></i>โหลดข้อมูลล่าสุดจากแชท</button></div>`}`;
@@ -2844,7 +3010,7 @@ function sendStoryAction(text, keepPanel = false) {
 
 function handleHsrAction({ act, id, choice }, meta) {
   if (!cur?.journey || !meta || ctx().chatMetadata !== lastMd || resolveProfile()?.id !== 'hsr') return;
-  const journey = cur.journey = readJourney(ctx().chat || []);
+  const journey = cur.journey = readJourney(campaignChat(ctx().chat || [], meta), cur.baseline?.journey);
   switch (act) {
     case 'hsrMissionPlace':
     case 'hsrSelectPlace':
@@ -2863,8 +3029,12 @@ function handleHsrAction({ act, id, choice }, meta) {
       const mission = journey.missions.get(id);
       if (!mission || missionFinished(mission) || mission.choice) return;
       const option = mission.choices.find(item => item.id === choice);
-      if (option) sendStoryAction(`สำหรับภารกิจ “${mission.title}” ฉันเลือกแนวทาง “${option.label}”`);
-      break;
+      return !!option && sendStoryAction(`สำหรับภารกิจ “${mission.title}” ฉันเลือกแนวทาง “${option.label}”`);
+    }
+    case 'hsrDecide': {
+      const mission = journey.missions.get(id);
+      if (mission?.status !== 'open' || !['accept', 'decline'].includes(choice)) return false;
+      return sendStoryAction(choice === 'accept' ? `ฉันตกลงรับภารกิจ “${mission.title}”` : `ฉันปฏิเสธข้อเสนอภารกิจ “${mission.title}”`);
     }
     case 'hsrTrack': {
       const mission = journey.missions.get(id);
@@ -3228,6 +3398,8 @@ function applyLayout() {
   else if (vw <= 1100) { mt = 56; mb = 72; }
   if (vh < 520) { mt = 8; mb = 8; }
   const st = panel.style;
+  document.documentElement.style.setProperty('--bc-notice-top', `${(vv?.offsetTop || 0) + Math.max(12, insets.t)}px`);
+  document.documentElement.style.setProperty('--bc-notice-width', `${usableWidth}px`);
   st.setProperty('--bc-vh', `${vh}px`);
   st.setProperty('--bc-w', `${w}px`);
   st.setProperty('--bc-left', `${(vv?.offsetLeft || 0) + vw - insets.r - gutter - w}px`);
@@ -3909,7 +4081,24 @@ function mountUi() {
         break;
       case 'socialDM': {
         const post = cur?.feed.posts.get(t.dataset.id);
-        if (post && !post.player) openThread(post.author);
+        if (post && !post.player && !post.npc) openThread(post.author);
+        break;
+      }
+      case 'socialLike':
+      case 'socialRepost': {
+        const id = t.dataset.id;
+        if (!socialEnabled() || ctx().chatMetadata !== lastMd || !cur.feed.threads.has(id)) break;
+        const reactions = (meta.socialReactions ||= Object.create(null));
+        const reaction = Object.hasOwn(reactions, id) ? reactions[id] : {};
+        if (t.dataset.act === 'socialLike') reaction.liked = !reaction.liked;
+        else reaction.reposted = reaction.reposted ? 0 : Date.now();
+        if (reaction.liked || reaction.reposted) Object.defineProperty(reactions, id, {
+          value: reaction, configurable: true, writable: true, enumerable: true,
+        });
+        else delete reactions[id];
+        save();
+        render();
+        panel.querySelector(`[data-act="${t.dataset.act}"][data-id="${id}"]`)?.focus({ preventScroll: true });
         break;
       }
       case 'socialSend':
@@ -3953,6 +4142,8 @@ function mountUi() {
         render();
         break;
       case 'licApply': applyLicense(); break;
+      case 'exportChat': exportActiveChat(); break;
+      case 'chooseChatBackup': $('[data-act="importChat"]')?.click(); break;
       case 'settingsSection':
         settingsSection = t.dataset.id;
         render();
@@ -4453,6 +4644,12 @@ function mountUi() {
 
   panel.addEventListener('change', async (e) => {
     const t = e.target;
+    if (t.dataset?.act === 'importChat') {
+      const file = t.files?.[0];
+      t.value = '';
+      if (file) await importActiveChat(file);
+      return;
+    }
     if (t.dataset?.act === 'shopCategory') {
       shopCategory = t.value;
       shopForm = null;
@@ -4513,6 +4710,7 @@ function bindEvents() {
     if (event) c.eventSource.on(event, () => {
       syncChatRegex();
       themeVisibleCards(document.getElementById('chat'));
+      refreshHsrSkillCards?.();
     });
   }
   if (et.GENERATION_STARTED) c.eventSource.on(et.GENERATION_STARTED, (type, _options, dryRun) => {
@@ -4533,9 +4731,13 @@ function bindEvents() {
     const msg = ctx().chat?.[id];
     if (!msg?.is_user || msg.is_system || !resolveProfile()) return;
     (msg.extra ||= {}).bcBagTurn = true;
+    void awardActivity([Number(id)]);
     applyTurnPrompt(quietTasks > 0);
     if (cur?.journey && /<HSR_DOSSIER\b/i.test(msg.mes)) applyJourneyPrompt(quietTasks > 0);
     if (isTouhou() && isTouhouDossier(msg.mes)) rebuild();
+  });
+  if (et.USER_MESSAGE_RENDERED) c.eventSource.on(et.USER_MESSAGE_RENDERED, id => {
+    if (resolveProfile()) void awardActivity([Number(id)]);
   });
   const endTurn = () => {
     generationType = '';
@@ -4544,13 +4746,16 @@ function bindEvents() {
   };
   if (et.GENERATION_ENDED) c.eventSource.on(et.GENERATION_ENDED, endTurn);
   if (et.GENERATION_STOPPED) c.eventSource.on(et.GENERATION_STOPPED, () => { endTurn(); refresh(); });
-  if (et.MESSAGE_RECEIVED) c.eventSource.on(et.MESSAGE_RECEIVED, (id, type) => {
-    const msg = ctx().chat?.[id];
-    if (msg?.mes?.trim() && !msg.is_user && !msg.is_system &&
-        ['normal', 'group_chat', undefined].includes(type ?? (generationType || undefined))) awardActivity(Number(id));
-  });
   ['CHAT_CHANGED', 'MESSAGE_SENT', 'MESSAGE_RECEIVED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'MESSAGE_SWIPED', 'MESSAGE_UPDATED', 'GENERATION_ENDED', 'CHARACTER_EDITED']
     .forEach((n) => { if (et[n]) c.eventSource.on(et[n], refresh); });
+  const flushNotices = () => {
+    hsrPopups?.flush();
+    showTouhouRelationshipChanges();
+  };
+  const stopButton = document.querySelector('#mes_stop');
+  if (stopButton) new MutationObserver(flushNotices)
+    .observe(stopButton, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+  document.addEventListener('visibilitychange', showTouhouRelationshipChanges);
 
   document.addEventListener('click', (e) => {
     if (e.target.closest?.('#user_avatar_block .avatar-container')) setTimeout(refresh, 400);
@@ -4572,12 +4777,55 @@ jQuery(() => {
   mountUi();
   mountTouhouMissionPopup();
   mountTouhouRelationshipPopup();
-  registerTouhouSkillCards(ctx().messageFormatter, () => hasName(ctx(), TOUHOU_NAME), () => cfg.touhouSkin);
+  for (const sheet of ['./hsr-skill-cards.css', './hsr-transformation.css']) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = new URL(sheet + '?v=2.1.4-compact-cards', import.meta.url).href;
+    document.head.append(link);
+  }
+  const formatter = ctx().messageFormatter;
+  if (formatter?.stage?.BEFORE_REGEX != null) formatter.addHook((text, context) =>
+    context.isUser || context.isReasoning || !resolveProfile() ? text : storyMetadata(text),
+  { stage: formatter.stage.BEFORE_REGEX });
+  registerTouhouSkillCards(formatter, () => hasName(ctx(), TOUHOU_NAME), () => cfg.touhouSkin);
   refreshTouhouHeaders = registerTouhouHeaders({
     active: isTouhou,
     chat: () => ctx().chat || [],
     relation: relOf,
     learned: () => getMeta()?.touhouLessons || {},
+  });
+  refreshHsrSkillCards = registerHsrSkillCards(ctx().messageFormatter, () => resolveProfile()?.id === 'hsr', () => ctx().chat, userName);
+  refreshHsrSkillCards();
+  let sendOnEnter = () => {
+    const setting = document.getElementById('send_on_enter')?.value;
+    return setting === '1' || (setting !== '-1' && !matchMedia('(pointer: coarse)').matches);
+  };
+  void import('/scripts/RossAscends-mods.js').then(host => {
+    if (typeof host.shouldSendOnEnter === 'function') sendOnEnter = host.shouldSendOnEnter;
+  }).catch(() => {});
+  syncHsrTransformation = registerHsrTransformation({
+    chatKey: () => {
+      const c = ctx();
+      return hasChat() && resolveProfile()?.id === 'hsr' ? chatViewKey(c, c.chatMetadata) : null;
+    },
+    canSend: (composer, button) => !composer.disabled && !composer.readOnly && !button.disabled,
+    playerName: userName,
+    sendOnEnter: () => sendOnEnter(),
+  });
+  hsrPopups = createHsrStoryPopups({
+    canShow: () => !!cur?.journey && !generationType && !isGenerating() && !quietTasks,
+    portrait: name => avatarCircle(name, relOf(name)),
+    choose: (id, choice) => handleHsrAction({ act: 'hsrChoose', id, choice }, getMeta()),
+    decide: (id, choice) => handleHsrAction({ act: 'hsrDecide', id, choice }, getMeta()),
+    track: id => {
+      const meta = getMeta();
+      if (meta?.hsr?.tracked !== id) handleHsrAction({ act: 'hsrTrack', id }, meta);
+    },
+    openRelationships: () => {
+      if (!open) setOpen(true);
+      phoneLocked = false;
+      openTab('rel');
+    },
   });
   panel.dataset.decoration = progressStore.get().equipped;
   bindEvents();

@@ -1,4 +1,4 @@
-#bc-panel:not([data-profile="hi3"]) .bc-skin-dock [data-tab="social"] { display: none; }
+#bc-panel:not(:is([data-profile="hi3"],[data-profile="touhou"])) .bc-skin-dock [data-tab="social"] { display: none; }
 
 #bc-panel .bc-social { display: grid; gap: 10px; padding-bottom: 10px; }
 #bc-panel .bc-social > button { justify-self: start; }
@@ -16,10 +16,17 @@
 #bc-panel .bc-social-post header .bcp-av { width: 34px; height: 34px; }
 #bc-panel .bc-social-post header small { display: block; color: var(--bc-dim); }
 #bc-panel .bc-social-post p { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
-#bc-panel .bc-social-reply {
-  padding: 3px 0; color: var(--bc-accent); background: none; font: inherit; border: 0; cursor: pointer;
+#bc-panel .bc-social-actions { display:flex; gap:10px; flex-wrap:wrap; border-top:1px solid var(--bc-line); padding-top:5px; }
+#bc-panel .bc-social-actions button {
+  display:inline-flex; align-items:center; gap:6px; min-height:36px; min-width:44px; padding:3px 8px;
+  color:var(--bc-dim); background:transparent; font:inherit; border:0; border-radius:7px; cursor:pointer;
 }
-#bc-panel .bc-social-reply:hover { text-decoration: underline; }
+#bc-panel .bc-social-actions button:is(:hover,:focus-visible) { color:var(--bc-ink); background:var(--bc-input); }
+#bc-panel .bc-social-actions [data-act="socialLike"][aria-pressed="true"] { color:#ff6198; }
+#bc-panel .bc-social-actions [data-act="socialRepost"][aria-pressed="true"] { color:#52cc9d; }
+#bc-panel .bc-social-reposted { margin:0 0 8px; color:var(--bc-dim); font-size:.85em; }
+#bc-panel .bc-social-comments { display:grid; gap:8px; border-inline-start:1px solid var(--bc-line); padding-inline-start:8px; }
+#bc-panel .bc-social-post header .bcp-av img { display:block; width:100%; height:100%; object-fit:cover; border-radius:50%; }
 #bc-panel .bc-social-compose { display: grid; gap: 8px; }
 #bc-panel .bc-social-compose textarea {
   width: 100%; min-height: 68px; padding: 10px; box-sizing: border-box; resize: vertical;

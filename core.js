@@ -1,4 +1,6 @@
 const BAD = new Set(['__proto__', 'constructor', 'prototype']);
+
+export const relationshipLevel = value => String(value?.stage || '').trim() || String(value?.type || '').trim();
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export function esc(v) {

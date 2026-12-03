@@ -373,7 +373,7 @@
 .th-mission-popup button[data-th-decision="accept"] {background:var(--pop-accent);border-color:var(--pop-accent);color:var(--pop-light)}
 .th-mission-popup button[data-th-decision="later"] {background:var(--pop-tail);border-color:var(--pop-tail);color:var(--pop-light)}
 .th-relation-popup {
-  box-sizing:border-box;position:fixed;z-index:2147483647;
+  box-sizing:border-box;position:fixed;z-index:2147483647;margin:0;
   inset: max(13px,env(safe-area-inset-top,0px)) max(13px,env(safe-area-inset-right,0px)) auto auto;
   width:min(352px,calc(100vw - 26px));border:1px solid var(--pop-border);border-radius:4px 16px 4px 16px;
   box-shadow:0 8px 26px #120c1a78;overflow:hidden;

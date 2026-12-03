@@ -108,21 +108,24 @@ export function createProgressStore(headers, onChange) {
       cacheKey: 'bc_account_v2:' + encodeURIComponent(handle),
       empty: emptyAccount,
       merge: mergeAccounts,
+      localFirst: true,
       onChange: () => { account = synced.get(); onChange(); },
     });
     synced = doc;
-    await doc.ready;
-    const legacyKey = 'bc_account_v1:' + encodeURIComponent(handle);
-    try {
-      const old = localStorage.getItem(legacyKey);
-      if (old && !localStorage.getItem(legacyKey + ':moved')) {
-        const parsed = JSON.parse(old);
-        await doc.update(next => { Object.assign(next, mergeAccounts(next, parsed)); return true; });
-        if (doc.isOnline()) localStorage.setItem(legacyKey + ':moved', '1');
-      }
-    } catch (error) { console.warn('[Bot Console] could not import the old local account', error); }
-    account = doc.get();
-    onChange();
+    // Let account updates use the local ledger while the remote copy is loading.
+    void doc.ready.then(async () => {
+      const legacyKey = 'bc_account_v1:' + encodeURIComponent(handle);
+      try {
+        const old = localStorage.getItem(legacyKey);
+        if (old && !localStorage.getItem(legacyKey + ':moved')) {
+          const parsed = JSON.parse(old);
+          await doc.update(next => { Object.assign(next, mergeAccounts(next, parsed)); return true; });
+          if (doc.isOnline()) localStorage.setItem(legacyKey + ':moved', '1');
+        }
+      } catch (error) { console.warn('[Bot Console] could not import the old local account', error); }
+      account = doc.get();
+      onChange();
+    }).catch(error => console.warn('[Bot Console] account initialization failed', error));
     return doc;
   })().then(doc => { if (!doc) starting = undefined; return doc; });
 

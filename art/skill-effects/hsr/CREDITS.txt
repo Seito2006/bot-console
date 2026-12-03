@@ -1,0 +1,12 @@
+HSR artwork from Honkai: Star Rail by HoYoverse.
+Community source: https://github.com/Mar-7th/StarRailRes/tree/03907e798b46f9eb109a1f882055cdf49ce3d374
+Destruction.png — icon/path/Destruction.png
+Preservation.png — icon/path/Preservation.png
+Hunt.png — icon/path/Hunt.png
+Abundance.png — icon/path/Abundance.png
+Nihility.png — icon/path/Nihility.png
+Harmony.png — icon/path/Harmony.png
+Erudition.png — icon/path/Erudition.png
+Remembrance.png — icon/path/Remembrance.png
+Elation.png — icon/path/Elation.png
+Path emblems used as tinted layers in transformation cards.

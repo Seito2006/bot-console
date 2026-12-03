@@ -1,4 +1,5 @@
 import { formatStoryMinutes, keyOf, pushMsg, storyMinutes, threadOf } from './phone.js';
+import { storyMetadata } from './story-metadata.js';
 
 const outgoingCue = /(?:คุย|ตอบโต้)(?:กัน)?[ \t]*(?:ทาง|ผ่าน|ใน)?[ \t]*แช[ทต]|แช[ทต](?:คุย|เล่น|กับ)|(?:พิมพ์|ตอบ)(?:[ \t]*กลับ)?[ \t]*(?:ข้อความ|แช[ทต]|หา|ไปหา)|ส่ง(?:ข้อความ|แช[ทต])[ \t]*(?:ถึง|หา|กลับ|ให้)|\b(?:I (?:texted|messaged|sent (?:a |the )?text)|texting|messaging|repl(?:y|ied) (?:by text|in (?:the )?chat)|chatt(?:ed|ing) (?:over text|on (?:the )?phone|with))\b/iu;
 const incomingCue = /ส่ง(?:ข้อความ|แช[ทต])|(?:ทัก|แช[ทต])มา|ข้อความ(?:เข้า|จาก)|\b(?:texted|texts|messaged|sent (?:me |you )?a message)\b/iu;
@@ -91,7 +92,7 @@ function declaredItems(text, ids, inv, held, names) {
 }
 
 function eventsOf(msg) {
-  const source = msg.mes || '';
+  const source = storyMetadata(msg.mes);
   const cached = cache.get(msg);
   if (cached?.source === source) return cached.events;
   const events = [];
@@ -122,15 +123,16 @@ function eventsOf(msg) {
   return events;
 }
 
-export function readTurns(chat, shop, catalog, { beforeReply = false, replyStamps } = {}) {
+export function readTurns(chat, shop, catalog, { beforeReply = false, replyStamps, baseline } = {}) {
   const inv = Object.assign(Object.create(null), shop.inv);
-  const held = Object.create(null);
-  const names = Object.create(null);
+  const held = Object.assign(Object.create(null), baseline?.held);
+  const names = Object.assign(Object.create(null), baseline?.names);
   const ids = new Map();
   for (const item of [...shop.log, ...catalog]) {
     names[item.id] = item.name;
     ids.set(norm(item.name), item.id);
   }
+  for (const [id, name] of Object.entries(names)) if (!ids.has(norm(name))) ids.set(norm(name), id);
   function adjust(items, id, delta) {
     const next = Math.min(Number.MAX_SAFE_INTEGER, (Number(items[id]) || 0) + delta);
     if (next > 0) items[id] = next;

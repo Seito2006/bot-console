@@ -1,0 +1,24 @@
+Skill card artwork
+
+Game-icons.net - CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+Sources: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4
+Artist / original file:
+lorc/winged-shield
+lorc/sea-dragon
+lorc/drama-masks
+lorc/eclipse
+lorc/orbital
+lorc/burning-embers
+lorc/lightning-storm
+delapouite/spell-book
+delapouite/photo-camera
+lorc/crystal-cluster
+Solid background removed. Icons recolored, scaled, composited and animated in the interface.
+
+Particle Pack by Kenney - CC0 (https://creativecommons.org/publicdomain/zero/1.0/)
+https://kenney.nl/assets/particle-pack
+Source mirror: https://github.com/Calinou/kenney-particle-pack/tree/ab7086639ee73be31abd87feb21bf1402d4e8144
+spark_02. Recolored and animated.
+Skill and transformation particles: flame_04, spark_07, trace_02, smoke_04, light_03, slash_03. Tinted and composited in the card.
+
+Shard Sword by Lorc, CC BY 3.0. https://game-icons.net/1x1/lorc/shard-sword.html — solid background removed, gradient applied in the interface.

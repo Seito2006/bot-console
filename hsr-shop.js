@@ -120,8 +120,12 @@ export function hsrLocalShop(items, location) {
   return { name: local?.name || market?.name || markets[0].name, items: shelf };
 }
 
-export function hsrStoryStock(listings) {
+export function hsrStoryStock(listings, baseline = []) {
   const shelves = new Map();
+  for (const item of baseline) for (const [location, offer] of item.locations) {
+    if (!shelves.has(location)) shelves.set(location, []);
+    shelves.get(location).push(offer);
+  }
   for (const [location, offers] of listings) {
     if (location) shelves.set(hsrShopKey(location), offers);
   }

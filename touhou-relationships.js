@@ -1,9 +1,9 @@
-import { esc } from './core.js';
+import { esc, relationshipLevel } from './core.js';
 import { bondScore, touhouContactKey } from './touhou.js';
 
 const relationship = value => ({
   bond: bondScore(value?.bond),
-  label: [value?.type, value?.stage].map(part => String(part || '').trim()).filter(Boolean).join(' · '),
+  label: relationshipLevel(value),
 });
 
 export function collectTouhouRelationshipChanges(previous, current, pending) {
@@ -12,9 +12,9 @@ export function collectTouhouRelationshipChanges(previous, current, pending) {
     const key = touhouContactKey(name);
     const old = before.get(key) || relationship();
     const now = relationship(value);
-    if (old.bond === now.bond && old.label === now.label) continue;
+    if (!old.label || !now.label || old.label.toLowerCase() === now.label.toLowerCase()) continue;
     const from = pending.get(key)?.before || old;
-    if (from.bond === now.bond && from.label === now.label) pending.delete(key);
+    if (from.label.toLowerCase() === now.label.toLowerCase()) pending.delete(key);
     else pending.set(key, { name, before: from, after: now });
   }
 }

@@ -61,7 +61,7 @@ async function readRemote(name) {
 }
 
  
-export function createSyncedDoc({ name, headers, cacheKey, empty, merge, onChange, interval = 30000 }) {
+export function createSyncedDoc({ name, headers, cacheKey, empty, merge, onChange, localFirst = false, interval = 30000 }) {
   const norm = doc => merge(empty(), doc && typeof doc === 'object' ? doc : {});
   let doc = empty();
   let queue = Promise.resolve();
@@ -87,14 +87,15 @@ export function createSyncedDoc({ name, headers, cacheKey, empty, merge, onChang
     let reachable = true;
     try { remote = await readRemote(name); } catch (error) { reachable = false; console.warn('[Bot Console] sync read failed:', name, error); }
     online = reachable;
-    const merged = merge(local, remote || empty());
+    const merged = merge(merge(doc, local), remote || empty());
     if (reachable && headers && stable(merged) !== stable(norm(remote))) {
       try { await uploadFile(headers, name, utf8ToBase64(JSON.stringify(merged))); }
       catch (error) { online = false; console.warn('[Bot Console] sync write failed:', name, error); }
     }
-    writeCache(merged);
-    const changed = stable(merged) !== stable(doc);
-    doc = merged;
+    const latest = localFirst ? merge(merge(merged, doc), readCache()) : merged;
+    writeCache(latest);
+    const changed = stable(latest) !== stable(doc);
+    doc = latest;
     return changed;
   }
 
@@ -126,6 +127,24 @@ export function createSyncedDoc({ name, headers, cacheKey, empty, merge, onChang
     sync,
 
     async update(change) {
+      if (localFirst) {
+        const saveLocal = () => {
+          const next = merge(doc, readCache());
+          const changed = change(next);
+          if (changed) {
+            doc = merge(next, empty());
+            writeCache(doc);
+          }
+          return changed;
+        };
+        const result = navigator.locks?.request
+          ? await navigator.locks.request(lockName + ':local', saveLocal) : saveLocal();
+        if (result) {
+          notify();
+          void sync();
+        }
+        return result;
+      }
       await ready;
       let result = false;
       try {

@@ -9,13 +9,17 @@
   },
   {
     "name": "Honkai Star Rail Rpg",
-    "version": "2.1.1",
-    "preserveCardFrom": "2.0.0",
+    "version": "2.1.2",
+    "preserveCardFrom": [
+      "2.0.0",
+      "2.1.1"
+    ],
     "folder": "hsr",
     "file": "Honkai Star Rail Rpg.json",
     "lorebook": "HSR LB.json",
+    "cover": "Honkai Star Rail Rpg.png",
     "changes": [
-      "เพิ่มตัวเลือก Caelus เข้ามาให้เลือก"
+      "ย้ายการ์ดสกิล HSR มาแสดงผ่าน Extension และเพิ่มป๊อปอัปภารกิจกับความสัมพันธ์"
     ],
     "lorebookControls": [
       "DATE & Tracker",

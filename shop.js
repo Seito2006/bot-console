@@ -94,8 +94,8 @@ export function localShop(items, location) {
   };
 }
 
-export function storyStock(locations) {
-  const items = new Map();
+export function storyStock(locations, baseline = []) {
+  const items = new Map(baseline.map(item => [itemKey(item.name), { ...item, locations: new Map(item.locations) }]));
   for (const [message, location] of locations) {
     for (const block of message.mes.matchAll(/<!--\s*BCSHOP\b([\s\S]*?)-->/g)) {
       for (const line of block[1].trim().split(/\r?\n/).slice(0, 6)) {
