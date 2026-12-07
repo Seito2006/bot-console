@@ -8,7 +8,7 @@ export const HSR_TABS = [
   { id: 'bag', label: 'คลังไอเทม', icon: 'fa-box-open' },
   { id: 'skills', label: 'สกิล', icon: 'fa-bolt' },
   { id: 'phone', label: 'ข้อความ', icon: 'fa-message' },
-  { id: 'social', label: 'ฟีด', icon: 'fa-bullhorn' },
+  { id: 'social', label: 'ฟีด', icon: 'fa-tower-broadcast' },
   { id: 'shop', label: 'ร้านค้า', icon: 'fa-store' },
   { id: 'rel', label: 'ความสัมพันธ์', icon: 'fa-heart' },
   { id: 'player', label: 'สถานะผู้เล่น', icon: 'fa-user' },
@@ -59,10 +59,14 @@ export function hsrProfile({ player, portrait, name, title, money, imageMenu, ed
 
 export function hsrHome(data) {
   const { tracked } = data;
+  const shortcuts = ['phone', 'social', 'rel', 'settings'];
   return `<div class="hsr-home">${hsrProfile(data)}
     ${tracked ? `<button type="button" class="hsr-tracked" data-tab="mission">${icon('flag')}<span><small>ภารกิจที่ติดตาม</small><strong>${esc(tracked.title)}</strong></span>${icon('chevron-right')}</button>` : ''}
     <nav class="hsr-menu" aria-label="เมนู HSR">
-      ${HSR_TABS.map(homeApp).join('')}
+      ${HSR_TABS.filter(app => !shortcuts.includes(app.id)).map(homeApp).join('')}
+    </nav>
+    <nav class="hsr-home-dock" aria-label="เมนูด่วน HSR">
+      ${shortcuts.map(id => homeApp(HSR_TABS.find(app => app.id === id))).join('')}
     </nav>
   </div>`;
 }

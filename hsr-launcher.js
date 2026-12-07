@@ -1,19 +1,23 @@
 import { esc } from './core.js';
 import { cardContent, signature, widgetLabels } from './hsr-widgets.js';
 
-// Sixteen home positions and four dock positions. Empty positions are editable too.
+// Fill the screen with six movable rows above the four dock positions.
+const homeCapacity = 24;
 const initial = ['mission', 'journal', 'bag', 'skills', 'emoji0', null, 'shop', 'player',
   null, null, 'appt', 'ui', null, 'social', null, 'emoji1', 'map', 'phone', 'rel', 'settings'];
 const storageKey = skin => 'bc_hsr_layout:' + skin;
 export const appIcon = (skin, id) => new URL('./icons/hsr/' + skin.slice(4) + '/' + id + '.svg', import.meta.url).href;
 
 const isWidget = id => typeof id === 'string' && id.startsWith('widget:') && Object.hasOwn(widgetLabels, id.slice(7));
+const fillHome = slots => [
+  ...slots.slice(0, -4), ...Array(Math.max(0, homeCapacity + 4 - slots.length)).fill(null), ...slots.slice(-4),
+];
 
 function positions(skin) {
   let slots = [...initial];
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey(skin)));
-    if (Array.isArray(saved) && [20, 24].includes(saved.length) &&
+    if (Array.isArray(saved) && [20, 24, homeCapacity + 4].includes(saved.length) &&
         initial.filter(id => id && id !== 'social').every(id => saved.filter(value => value === id).length === 1)) {
       if (!saved.includes('social')) {
         const free = saved.findIndex((id, i) => !id && i < saved.length - 4);
@@ -21,7 +25,7 @@ function positions(skin) {
       }
       const widget = saved.findIndex(isWidget);
       if (widget >= 0 && widget < saved.length - 4 && widget % 4 < 3 && saved[widget + 1] === 'span' &&
-          saved.filter(Boolean).length === 17 && saved.filter(id => id === 'social').length === 1) return saved;
+          saved.filter(Boolean).length === 17 && saved.filter(id => id === 'social').length === 1) return fillHome(saved);
       if (saved.length === 20 && saved.every(id => initial.includes(id))) slots = saved;
     }
   } catch { }
@@ -31,7 +35,7 @@ function positions(skin) {
     slots.splice(start, 0, null, null, null, null);
   }
   slots.splice(start, 2, 'widget:' + signature[skin].widget, 'span');
-  return slots;
+  return fillHome(slots);
 }
 
 export function launcher(skin, apps, cards) {
@@ -48,7 +52,7 @@ export function launcher(skin, apps, cards) {
     const img = app && id !== 'social' ? appIcon(skin.id, id) : !app && id ? skin.emojis[Number(id.slice(-1))] : '';
     return `<button type="button" class="rail-slot ${app ? 'app' : id ? 'sticker' : 'vacant'}" data-slot="${i}" ${app ? 'data-tab="' + id + '"' : ''} aria-label="${esc(label)}">
       ${img ? '<img draggable="false" alt="" src="' + esc(img) + '">' : ''}
-      ${id === 'social' ? '<i class="rail-social-icon fa-solid fa-bullhorn" aria-hidden="true"></i>' : ''}
+      ${id === 'social' ? '<span class="rail-social-icon" aria-hidden="true"><i class="fa-solid fa-tower-broadcast"></i></span>' : ''}
       ${app ? '<span>' + esc(label) + '</span>' : ''}${id === 'phone' ? '<b class="bc-badge" hidden></b>' : ''}</button>`;
   });
   return `<div class="rail-launcher" data-layout-skin="${skin.id}">
@@ -62,6 +66,7 @@ export function launcher(skin, apps, cards) {
 export function mountLauncher(panel, render) {
   let press, selected = null, suppress = 0;
   const home = () => panel.querySelector('.rail-launcher');
+  const thumbnail = slot => slot.querySelector('img,.rail-social-icon');
   const cancel = () => { clearTimeout(press?.timer); press = null; };
   const select = (root, slot) => {
     root.querySelector('.selected')?.classList.remove('selected');
@@ -122,7 +127,13 @@ export function mountLauncher(panel, render) {
     if (!press.held && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 9) cancel();
     else if (press.held) {
       const root = home();
-      const thumb = press.slot.querySelector('img');
+      const body = root?.closest('#bc-body');
+      if (body) {
+        const bounds = body.getBoundingClientRect();
+        if (e.clientY > bounds.bottom - 32) body.scrollTop += 12;
+        else if (e.clientY < bounds.top + 32) body.scrollTop -= 12;
+      }
+      const thumb = thumbnail(press.slot);
       if (thumb) thumb.style.transform = `translate(${e.clientX - press.x}px, ${e.clientY - press.y}px) scale(1.08)`;
       root?.querySelector('.drop-target')?.classList.remove('drop-target');
       document.elementFromPoint(e.clientX,e.clientY)?.closest('.rail-slot')?.classList.add('drop-target');
@@ -132,7 +143,7 @@ export function mountLauncher(panel, render) {
     if (!press || press.pointer !== e.pointerId) return;
     const root = home();
     if (press.held && root) {
-      press.slot.querySelector('img')?.style.removeProperty('transform');
+      thumbnail(press.slot)?.style.removeProperty('transform');
       suppress = performance.now() + 350;
       root.querySelector('.drop-target')?.classList.remove('drop-target');
       move(root, press.slot, document.elementFromPoint(e.clientX,e.clientY)?.closest('.rail-slot'));
@@ -140,7 +151,7 @@ export function mountLauncher(panel, render) {
     cancel();
   });
   window.addEventListener('pointercancel', () => {
-    press?.slot.querySelector('img')?.style.removeProperty('transform');
+    if (press) thumbnail(press.slot)?.style.removeProperty('transform');
     home()?.querySelector('.drop-target')?.classList.remove('drop-target');
     cancel();
   });

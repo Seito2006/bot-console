@@ -16,6 +16,8 @@
 #bc-panel .bc-social-post header .bcp-av { width: 34px; height: 34px; }
 #bc-panel .bc-social-post header small { display: block; color: var(--bc-dim); }
 #bc-panel .bc-social-post p { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+#bc-panel .bc-social-post[data-act="socialThread"] { cursor:pointer; }
+#bc-panel .bc-social-post[data-act="socialThread"]:is(:focus-within,:hover) { border-color:var(--bc-accent); }
 #bc-panel .bc-social-actions { display:flex; gap:10px; flex-wrap:wrap; border-top:1px solid var(--bc-line); padding-top:5px; }
 #bc-panel .bc-social-actions button {
   display:inline-flex; align-items:center; gap:6px; min-height:36px; min-width:44px; padding:3px 8px;

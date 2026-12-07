@@ -10,7 +10,7 @@ import {
   eventsBlock, applyBar, giftBond, itemEffects, itemStatKey, itemStatName, appointPrompt, parseAppts, apptKey, whenState, buildBoardPrompt, parseBoard,
 } from './features.js';
 import { readTurns, syncTurnTexts, turnPrompt } from './roleplay.js';
-import { readSocial, socialPlayerTurn, socialPrompt, socialView } from './social.js';
+import { readSocial, socialIntent, socialPlayerTurn, socialPrompt, socialView } from './social.js';
 import { captureReplyBranch, syncReplyBranch } from './reply-branches.js';
 import { premium, themeEntitled, setLicense, licenseRecords, licenseReason } from './edition.js';
 import { skinById, SKINS, fontHref, uiPalette } from './skins.js';
@@ -24,7 +24,9 @@ import { createUpdater } from './updates.js';
 import { createBotUpdater } from './bot-update.js';
 import { hsrPhoneOffers, hsrPortrait, journeyPrompt, missionFinished, readJourney, readTrailblazer } from './hsr.js';
 import { hsrLocalShop, hsrStoryStock } from './hsr-shop.js';
-import { HSR_SKINS, hsrSkinById } from './hsr-skins.js';
+import { HSR_SKINS, KAFKA, HIMEKO, hsrSkinById } from './hsr-skins.js';
+import { redeemHimeko, himekoHome, himekoLibrary, himekoAtlas, himekoLock, himekoMessage, mountHimeko } from './hsr-himeko.js';
+import { kafkaHome, kafkaIcon, kafkaLock, kafkaMessage, kafkaPlayer, mountKafkaLibrary } from './hsr-kafka.js';
 import { HSR_TABS, hsrHome, hsrProfile, hsrJournal, hsrMap, hsrMissions, hsrSkillRow } from './hsr-ui.js';
 import { appIcon, launcher, mountLauncher } from './hsr-launcher.js';
 import { storyCards, lockCards } from './hsr-widgets.js';
@@ -724,7 +726,7 @@ function applyTurnPrompt(off) {
   const playerText = latest?.is_user && !latest.is_system ? latest.mes : '';
   const extra = [];
   if (enabled && socialEnabled()) {
-    extra.push(socialPrompt(readSocial(campaignChat(chat, getMeta()), cur.socialStamps, cur.baseline?.feed), ambientPost));
+    extra.push(socialPrompt(readSocial(campaignChat(chat, getMeta()), cur.socialStamps, cur.baseline?.feed), ambientPost, socialIntent(playerText)));
     const phone = getMeta()?.phone?.auto;
     if (phone?.on) {
       const interval = Math.max(1, Number(phone.every) || 3);
@@ -2060,7 +2062,16 @@ function accountCard() {
 }
 
 function viewDecorations() {
-  return accountCard() + '<div class="bc-card bc-coming-soon">Coming Soon</div>';
+  if (!cur?.journey) return accountCard() + '<div class="bc-card bc-coming-soon">Coming Soon</div>';
+  const {points,owned} = progressStore.get();
+  const collected = owned.includes(HIMEKO.id);
+  const active = activeSkin() === HIMEKO.id;
+  return accountCard() + `<section class="bc-card hm-offer"><img src="${esc(THEMES_URL + HIMEKO.wall)}" alt=""><div><small>ธีม HSR</small><h2>Himeko</h2>
+    <p>${collected ? 'แลกแล้ว' : HIMEKO.price + ' Point'}</p>
+    <button type="button" class="bc-btn sm ghost" data-act="previewSkin" data-v="${HIMEKO.id}" data-pack="${HIMEKO.id}">ดูตัวอย่าง</button>
+    <button type="button" class="bc-btn sm" data-act="${collected ? 'setSkin' : 'redeemHimeko'}" data-v="${HIMEKO.id}"
+      ${active || (!collected && points < HIMEKO.price) ? 'disabled' : ''}>${active ? 'กำลังใช้งาน' : collected ? 'ใช้ธีม' : 'แลกธีม'}</button>
+    ${!collected && points < HIMEKO.price ? '<small>ขาดอีก ' + (HIMEKO.price - points) + ' Point</small>' : ''}</div></section>`;
 }
 
 function missionCard(id, m) {
@@ -2518,7 +2529,7 @@ const socialEnabled = () => ['hi3', 'hsr', 'touhou'].includes(cur?.profile.id);
 function viewSocial() {
   return socialView(cur.feed, socialThread, socialDraft, userName(),
     (name, player) => player ? avatarCircle(name, { avatar: getMeta().me.avatar || getPersonaAvatarUrl() }) : avatarCircle(name, relOf(name)),
-    getMeta().socialReactions, cur.profile.id);
+    getMeta().socialReactions);
 }
 
 const isDisplayOnly = (s) => !!s.markdownOnly && !s.promptOnly;
@@ -2742,7 +2753,7 @@ function storeLicense() {
 }
 
 async function restoreLicenses(slot) {
-  const records = Array.isArray(slot?.licenses) ? slot.licenses.slice(0, 2) :
+  const records = Array.isArray(slot?.licenses) ? slot.licenses :
     slot?.license ? [{ key: slot.license, activation: slot.licenseActivation }] : [];
   let changed = false;
   for (const record of records) {
@@ -2783,6 +2794,7 @@ function skinCardHtml() {
   const hsr = !!cur.journey;
   const touhou = isTouhou();
   const entitled = canCustomizeTheme();
+  const canSetWall = canCustomizeTheme(activeSkin());
   const tile = (id, title, img, on, lock) => `<button type="button" data-pack="${id}" class="bc-skin${on ? ' on' : ''}${lock ? ' lock' : ''}" aria-pressed="${on}" ${lock ? 'aria-label="' + esc(title) + ' · ดูตัวอย่าง"' : ''} data-act="${lock ? 'previewSkin' : 'setSkin'}" data-v="${id}">
       <span class="bc-skth">${img ? `<img src="${esc(THEMES_URL + img)}" alt="" loading="lazy" decoding="async" draggable="false">` : ''}</span>${lock ? '<i class="fa-solid fa-lock bc-lk"></i>' : ''}
       ${hsrSkinById(id) ? `<span class="rail-pack-icons" aria-hidden="true">${['map','phone','settings'].map(app => `<img src="${esc(appIcon(id,app))}" alt="">`).join('')}</span>` : ''}
@@ -2794,15 +2806,23 @@ function skinCardHtml() {
   const wallCard = (screen, label) => `
     <div class="bc-card"><div class="bc-h">${label}</div>
       <div class="bc-wallprev" data-screen="${screen}">${wallCustom() || active !== 'default' ? '' : 'ยังไม่มีวอลเปเปอร์'}</div>
-      <div class="bc-seg"><button class="bc-segb${entitled ? '' : ' lock'}" data-act="wallPick" data-screen="${screen}"${entitled ? '' : ' disabled'}><i class="fa-solid fa-image"></i>เลือกรูป</button>
-        <button class="bc-segb${entitled ? '' : ' lock'}" data-act="wallClear" data-screen="${screen}"${entitled ? '' : ' disabled'}><i class="fa-solid fa-rotate-left"></i>ใช้ของสกิน</button></div>
-      ${entitled ? '' : '<div class="bc-locknote"><i class="fa-solid fa-lock"></i>สำหรับ Premium Version</div>'}</div>
+      <div class="bc-seg"><button class="bc-segb${canSetWall ? '' : ' lock'}" data-act="wallPick" data-screen="${screen}"${canSetWall ? '' : ' disabled'}><i class="fa-solid fa-image"></i>เลือกรูป</button>
+        <button class="bc-segb${canSetWall ? '' : ' lock'}" data-act="wallClear" data-screen="${screen}"${canSetWall ? '' : ' disabled'}><i class="fa-solid fa-rotate-left"></i>ใช้ของสกิน</button></div>
+      ${canSetWall ? '' : '<div class="bc-locknote"><i class="fa-solid fa-lock"></i>สำหรับ Premium Version</div>'}</div>
 `;
   const wallpaper = !hsr ? wallCard('home', 'วอลเปเปอร์ของธีมนี้') : active === 'default' ? '' :
     wallCard('home', 'วอลเปเปอร์หน้าหลัก') + wallCard('lock', 'วอลเปเปอร์หน้าจอล็อก');
   const unlock = !entitled ? `<button type="button" class="bc-btn sm ghost" data-act="settingsSection" data-id="account">ใช้ Itemcode</button>` : '';
-  return `<div class="bc-card"><div class="bc-line"><div class="bc-h">${touhou ? 'Touhou Project' : hsr ? 'HSR Premium Set' : 'สกินตัวละคร'}</div><span class="bc-ed${!touhou && premium() ? '' : ' free'}">${!touhou && premium() ? 'Premium' : 'Free'}</span></div>
-      <div class="bc-skins">${tiles.join('')}</div>${unlock}</div>${hsr && hsrSkinById(active) ? `<label class="bc-card rail-fx-option"><input type="checkbox" data-act="railEffects" ${extSlot().railEffects !== false ? 'checked' : ''}> เอฟเฟกต์ปลดล็อกและเปิดแอป</label>` : ''}${wallpaper}`;
+  return `<div class="bc-card"><div class="bc-line"><div class="bc-h">${touhou ? 'Touhou Project' : hsr ? 'HSR Premium Set' : 'สกินตัวละคร'}</div><span class="bc-ed${!touhou && entitled ? '' : ' free'}">${!touhou && entitled ? 'Premium' : 'Free'}</span></div>
+      <div class="bc-skins">${tiles.join('')}</div>${unlock}</div>
+      ${hsr ? `<div class="bc-card"><div class="bc-h">ธีมพิเศษ</div>
+        <button type="button" class="kn-theme-choice" data-pack="${KAFKA.id}" data-v="${KAFKA.id}" data-act="${themeEntitled(KAFKA.id) ? 'setSkin' : 'previewSkin'}"
+          aria-pressed="${active === KAFKA.id}" aria-label="Kafka · ${active === KAFKA.id ? 'กำลังใช้งาน' : themeEntitled(KAFKA.id) ? 'เลือกธีม' : 'ดูตัวอย่าง'}">
+          <img src="${esc(THEMES_URL + KAFKA.wall)}" alt=""><b>${esc(KAFKA.title)}</b><i class="fa-solid ${active === KAFKA.id ? 'fa-check' : themeEntitled(KAFKA.id) ? 'fa-chevron-right' : 'fa-lock'}" aria-hidden="true"></i>
+        </button>${themeEntitled(KAFKA.id) ? '' : '<button type="button" class="bc-btn sm ghost" data-act="settingsSection" data-id="account">ใช้ Itemcode</button>'}</div>
+        <div class="bc-card"><div class="bc-h">ธีมร้านแต้ม</div><button type="button" class="kn-theme-choice hm-choice" data-pack="${HIMEKO.id}" data-v="${HIMEKO.id}" aria-pressed="${active === HIMEKO.id}"
+          ${ownsHimeko() ? 'data-act="setSkin"' : 'data-tab="decorations"'}><img src="${esc(THEMES_URL + HIMEKO.wall)}" alt=""><b>Himeko</b><span>${active === HIMEKO.id ? 'ใช้อยู่' : ownsHimeko() ? 'ใช้ธีม' : HIMEKO.price + ' Point'}</span></button></div>` : ''}
+      ${hsr && hsrSkinById(active) ? `<label class="bc-card rail-fx-option"><input type="checkbox" data-act="railEffects" ${extSlot().railEffects !== false ? 'checked' : ''}> เอฟเฟกต์ปลดล็อกและเปิดแอป</label>` : ''}${wallpaper}`;
 }
 
 function memorySettings() {
@@ -2967,6 +2987,8 @@ function hsrProfileData() {
 }
 
 function viewHsrHome(id = activeSkin()) {
+  if (id === HIMEKO.id) return himekoHome(cur.journey,getMeta().hsr?.atlasPin);
+  if (id === KAFKA.id) return kafkaHome(HSR_TABS);
   const skin = hsrSkinById(id);
   return skin ? launcher(skin, HSR_TABS, currentStoryCards()) : hsrHome(hsrProfileData());
 }
@@ -3012,6 +3034,16 @@ function handleHsrAction({ act, id, choice }, meta) {
   if (!cur?.journey || !meta || ctx().chatMetadata !== lastMd || resolveProfile()?.id !== 'hsr') return;
   const journey = cur.journey = readJourney(campaignChat(ctx().chat || [], meta), cur.baseline?.journey);
   switch (act) {
+    case 'hsrAtlasSelect':
+    case 'hsrAtlasPin':
+      if (activeSkin() !== HIMEKO.id || !journey.locations.has(id)) return;
+      hsrLocation = id;
+      if (act === 'hsrAtlasPin') {
+        (meta.hsr ||= {}).atlasPin = id;
+        save();
+        openTab('home');
+      } else render();
+      break;
     case 'hsrMissionPlace':
     case 'hsrSelectPlace':
       if (!journey.locations.has(id)) return;
@@ -3158,6 +3190,19 @@ function viewHome(skin = activeSkin()) {
 let phoneLocked = false;
 let lockClockTimer;
 
+function hsrLockScreen(skin) {
+  if (skin.id === HIMEKO.id) return himekoLock(currentStoryCards().message);
+  if (skin.id === KAFKA.id) return kafkaLock(currentStoryCards().message);
+  return `<section class="hsr-lock">
+    <div class="hsr-lock-date"></div><time></time>
+    <div class="rail-lock-stories">${lockCards(skin, currentStoryCards())}</div>
+    <div class="rail-lock-controls">
+      <button type="button" data-act="unlockPhone" data-unlock-tab="phone" aria-label="เปิดข้อความ"><i class="fa-solid fa-message" aria-hidden="true"></i></button>
+      <button type="button" class="rail-unlock" data-act="unlockPhone"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i><span>ปลดล็อก</span></button>
+      <button type="button" data-act="unlockPhone" data-unlock-tab="social" aria-label="เปิดฟีด"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i></button>
+    </div></section>`;
+}
+
 function paintConsoleClock() {
   const now = new Date();
   const story = storyStamp();
@@ -3178,11 +3223,19 @@ function render() {
   const body = $('#bc-body');
   const preview = open && cur ? skinPreview : null;
   const previewBar = $('.bc-preview-bar');
+  if (tab === 'kafkaMusic' && activeSkin() !== KAFKA.id) tab = 'home';
+  if ((tab === 'himekoAtlas' || tab === 'himekoLibrary') && activeSkin() !== HIMEKO.id) tab = 'home';
   if (!preview && panel.classList.contains('bc-previewing')) applySkin();
   previewBar.hidden = !preview;
   panel.classList.toggle('bc-previewing', !!preview);
   const phoneSkin = open && cur?.journey && hsrSkinById(preview?.id || activeSkin());
   const lockedSkin = (preview ? preview.locked : phoneLocked) && phoneSkin;
+  const kafkaApp = !preview && !lockedSkin && open && cur?.journey && activeSkin() === KAFKA.id &&
+    !['home','settings'].includes(tab) ? tab : '';
+  if (panel.dataset.kafkaApp !== kafkaApp) {
+    panel.dataset.kafkaApp = kafkaApp;
+    panel.querySelector('.kn-head-mark').innerHTML = kafkaApp ? kafkaIcon(kafkaApp === 'decorations' ? 'shop' : kafkaApp) : '';
+  }
   const phonePage = !!(open && cur && !preview && !lockedSkin && tab === 'phone');
   panel.classList.toggle('bc-phone-page', phonePage);
   if (phonePage) {
@@ -3191,7 +3244,7 @@ function render() {
     location.textContent = [player.location, player.weather].filter(Boolean).join(' · ');
     location.title = location.textContent;
   }
-  if (phoneSkin || phonePage) {
+  if (cur?.journey || phonePage) {
     paintConsoleClock();
     lockClockTimer ??= setInterval(paintConsoleClock, 10000);
   } else {
@@ -3205,7 +3258,7 @@ function render() {
     $('[data-act="previewScreen"]').hidden = !phoneSkin;
     $('[data-act="previewScreen"]').textContent = preview.locked ? 'ดูหน้าหลัก' : 'ดูหน้าล็อก';
     const html = lockedSkin
-      ? `<section class="hsr-lock"><div class="hsr-lock-date"></div><time></time><div class="rail-lock-stories">${lockCards(lockedSkin, currentStoryCards())}</div></section>`
+      ? hsrLockScreen(lockedSkin)
       : viewHome(preview.id);
     if (body._bcHtml !== html) {
       body.classList.remove('phone');
@@ -3221,15 +3274,19 @@ function render() {
   if (lockedSkin) {
     panel.querySelector('.bc-skin-dock').hidden = true;
     $('#bc-title').textContent = lockedSkin.title;
-    if (!body.querySelector('.hsr-lock')) {
+    if (!body.querySelector('.hsr-lock:not([inert])') || body.dataset.lockSkin !== lockedSkin.id) {
       body.classList.remove('phone');
       body._bcHtml = null;
-      body.innerHTML = '<section class="hsr-lock"><div class="hsr-lock-date"></div><time></time><div class="rail-lock-stories"></div><button type="button" data-act="unlockPhone"><i class="fa-solid fa-lock-open"></i> แตะเพื่อปลดล็อก</button></section>';
+      body.innerHTML = hsrLockScreen(lockedSkin);
+      body.dataset.lockSkin = lockedSkin.id;
       body.scrollTop = 0;
-      body.querySelector('button').focus({ preventScroll: true });
+      body.querySelector('.rail-unlock').focus({ preventScroll: true });
     }
-    const stories = body.querySelector('.rail-lock-stories');
-    const html = lockCards(lockedSkin, currentStoryCards());
+    const kafka = lockedSkin.id === KAFKA.id;
+    const himeko = lockedSkin.id === HIMEKO.id;
+    const stories = body.querySelector(himeko ? '.hm-message' : kafka ? '.kn-message' : '.rail-lock-stories');
+    const cards = currentStoryCards();
+    const html = himeko ? himekoMessage(cards.message) : kafka ? kafkaMessage(cards.message) : lockCards(lockedSkin, cards);
     if (stories._html !== html) { stories.innerHTML = html; stories._html = html; }
     paintConsoleClock();
     return;
@@ -3264,7 +3321,7 @@ function render() {
     updateBadges();
     return;
   }
-  const app = appTabs().find((t) => t.id === tab);
+  const app = ({kafkaMusic:{label:'เครื่องเล่นเพลง'}, himekoLibrary:{label:'คลังแอป'}, himekoAtlas:{label:'โต๊ะนำทาง'}})[tab] || appTabs().find((t) => t.id === tab);
   $('#bc-title').textContent = tab === 'bag' ? 'คลังไอเทม' : tab === 'decorations' ? 'ร้านแต้ม' : app?.label || cur.profile.label;
   const back = $('#bc-back');
   back.title = tab === 'bag' && !cur.journey ? 'กลับหน้าผู้เล่น' : tab === 'decorations' ? 'กลับร้านค้า' : 'กลับหน้าหลัก';
@@ -3292,6 +3349,9 @@ function render() {
     mission: () => hsrMissions(cur.journey, getMeta().hsr?.tracked),
     journal: () => hsrJournal(cur.journey, hsrPins()),
     skills: viewSkills,
+    kafkaMusic: kafkaPlayer,
+    himekoLibrary,
+    himekoAtlas: () => himekoAtlas(cur.journey,hsrLocation,getMeta().hsr?.atlasPin),
   });
   let html;
   try {
@@ -3445,6 +3505,7 @@ function setOpen(v) {
   if (endedPreview) skinPreview = null;
   if (v !== open) phoneLocked = v;
   if (!v) {
+    panel.querySelector('.kn-player audio')?.pause();
     panel.classList.remove('open');
     panel.querySelector('.rail-effect')?.getAnimations().forEach(animation => animation.cancel());
     clearInterval(lockClockTimer);
@@ -3556,18 +3617,20 @@ let prefs;
 const pendingPrefs = new Map();
 let pushTimer = 0;
 
-const canCustomizeTheme = () => isTouhou() || themeEntitled(cur?.journey ? 'hsr' : 'hi3');
+const ownsHimeko = () => progressStore?.get().owned.includes(HIMEKO.id) === true;
+const canCustomizeTheme = id => cur?.journey && id === HIMEKO.id ? ownsHimeko() :
+  isTouhou() || themeEntitled(cur?.journey ? (id === KAFKA.id ? KAFKA.id : 'hsr') : 'hi3');
 const currentSkinById = id => isTouhou() ? touhouSkinById(id) : cur?.journey ? hsrSkinById(id) : skinById(id);
 
 function activeSkin() {
   if (isTouhou()) return touhouSkinById(cfg.touhouSkin)?.id || CFG_DEFAULT.touhouSkin;
-  if (!canCustomizeTheme()) return 'default';
+  if (!canCustomizeTheme(cur?.journey ? cfg.hsrSkin : cfg.skin)) return 'default';
   return currentSkinById(cur?.journey ? cfg.hsrSkin : cfg.skin)?.id || 'default';
 }
 const wallVersion = id => (prefs ? prefValue(prefs.get(), 'wall.' + id, '') : '');
 
 function wallFor(id) {
-  if (!touhouSkinById(id) && !premium()) return '';
+  if (!touhouSkinById(id) && !premium() && !(id.replace(/-lock$/, '') === HIMEKO.id && ownsHimeko())) return '';
   try {
     const local = localStorage.getItem(LOCAL_WALL + id);
     if (local) return local;
@@ -3752,7 +3815,7 @@ function applySkin() {
   }
   applyDrawerTheme();
   const launcherIcon = fab?.querySelector('.bc-hsr-icon img');
-  const launcherSrc = hsr && hsrSkinById(id) ? appIcon(id, 'console') : HSR_ICON;
+  const launcherSrc = hsr && hsrSkinById(id) ? hsrSkinById(id).consoleIcon || appIcon(id, 'console') : HSR_ICON;
   if (launcherIcon && launcherIcon.src !== launcherSrc) launcherIcon.src = launcherSrc;
   if (fab) {
     fab.dataset.skin = touhou || (hsr && hsrSkinById(id)) ? id : '';
@@ -3834,7 +3897,7 @@ function mountUi() {
   panel = document.createElement('div');
   panel.id = 'bc-panel';
   panel.innerHTML = `
-    <div class="rail-status"><time></time><span class="rail-island" aria-hidden="true"></span><span class="rail-status-right"><i class="fa-solid fa-wifi" aria-hidden="true"></i><button type="button" data-act="close" aria-label="ปิดคอนโซล">×</button></span></div>
+    <div class="rail-status"><time></time><span class="rail-island" aria-hidden="true"><i class="fa-solid fa-train"></i></span><span class="rail-status-right"><span class="rail-signal" aria-hidden="true"><i></i><i></i><i></i></span><i class="fa-solid fa-wifi" aria-hidden="true"></i><button type="button" data-act="close" aria-label="ปิดคอนโซล">×</button></span></div>
     <div class="bc-head"><span class="bc-head-decoration" aria-hidden="true"></span><button class="bc-ico bc-back" id="bc-back" data-act="home" title="กลับหน้าหลัก"><i class="fa-solid fa-chevron-left"></i></button><span class="bc-dot"></span><div class="bc-head-copy"><b id="bc-title">Seito's bot Console</b><div class="bc-phone-meta"><time></time><span></span></div></div>
       <button class="bc-ico" data-act="close" title="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="bc-mei-atmosphere bc-kiana-atmosphere bc-bronya-atmosphere" aria-hidden="true"></div>
@@ -3845,7 +3908,26 @@ function mountUi() {
     ).join('')}</nav>
     <button class="bc-homebar" data-act="home" title="หน้าหลัก"><i></i></button><div class="bc-scan"></div>`;
   document.body.appendChild(panel);
+  const kafkaMark = document.createElement('span');
+  kafkaMark.className = 'kn-head-mark';
+  panel.querySelector('.bc-head-copy').before(kafkaMark);
+  mountKafkaLibrary(panel);
+  mountHimeko(panel,openTab);
   mountLauncher(panel, render);
+  let lockGesture;
+  panel.addEventListener('pointerdown', event => {
+    const handle = event.target.closest('.rail-unlock');
+    if (!handle || !event.isPrimary || event.button !== 0 || skinPreview) return;
+    lockGesture = { id: event.pointerId, x: event.clientX, y: event.clientY, handle };
+    handle.setPointerCapture(event.pointerId);
+  });
+  panel.addEventListener('pointerup', event => {
+    if (lockGesture?.id !== event.pointerId) return;
+    const { x, y, handle } = lockGesture;
+    lockGesture = null;
+    if (y - event.clientY >= 36 && Math.abs(x - event.clientX) < 60 && phoneLocked) handle.click();
+  });
+  panel.addEventListener('pointercancel', () => { lockGesture = null; });
   mountNotify();
   escapeBodyContext();
   window.addEventListener('resize', layoutPanel);
@@ -3995,6 +4077,10 @@ function mountUi() {
     if (e.key === 'Enter' && e.target?.id === 'bc-lic') { e.preventDefault(); applyLicense(); }
   });
   panel.addEventListener('change', (e) => {
+    if (e.target.matches('[data-act="atlasSelect"]')) {
+      handleHsrAction({act:'hsrAtlasSelect',id:e.target.value},getMeta());
+      return;
+    }
     const act = e.target?.dataset?.act;
     if (act === 'touhouUi' && isTouhou()) {
       const key = e.target.dataset.key;
@@ -4055,9 +4141,19 @@ function mountUi() {
     if (t.dataset.tab) {
       if (t.dataset.tab === tab) return;
       if (t.closest('.rail-launcher')) phoneEffect(t);
+      const launchFrom = t.closest('.kn-launcher,.hm-home,.hm-library') && extSlot().railEffects !== false &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches ? t.getBoundingClientRect() : null;
       tab = t.dataset.tab; editing = null; imgMenu = null; urlFor = null; skillForm = null; relForm = null; phoneForm = false; phoneSel = null; shopForm = null; missionForm = null; apptForm = null; giftFor = null;
       if (tab === 'phone' && phoneName) phoneStick = true;
       render();
+      if (launchFrom) {
+        const body = $('#bc-body'), bounds = body.getBoundingClientRect();
+        const origin = (launchFrom.left + launchFrom.width / 2 - bounds.left) + 'px ' +
+          (launchFrom.top + launchFrom.height / 2 - bounds.top) + 'px';
+        body.animate([{transformOrigin:origin,transform:'scale(.84)',opacity:.45,borderRadius:'28px'},
+          {transformOrigin:origin,transform:'scale(1)',opacity:1,borderRadius:'0'}],
+          {duration:290,easing:'cubic-bezier(.2,.8,.2,1)'});
+      }
       return;
     }
     const meta = getMeta();
@@ -4068,6 +4164,12 @@ function mountUi() {
     switch (t.dataset.act) {
       case 'socialThread':
         if (cur?.feed.threads.has(t.dataset.id)) {
+          if (socialThread === t.dataset.id) {
+            $('[data-social-draft]')?.focus();
+            break;
+          }
+          const selection = window.getSelection();
+          if (t.matches('article') && selection?.type === 'Range' && t.contains(selection.anchorNode)) break;
           socialThread = t.dataset.id;
           socialDraft = '';
           $('#bc-body').scrollTop = 0;
@@ -4112,11 +4214,32 @@ function mountUi() {
       case 'previewSkin': {
         const id = t.dataset.v;
         if (!currentSkinById(id)) break;
-        skinPreview = { id, locked: false };
-        hideNotify();
-        applySkin();
-        render();
-        $('[data-act="exitPreview"]').focus();
+        const showPreview = () => {
+          skinPreview = { id, locked: false };
+          hideNotify();
+          applySkin();
+          render();
+          $('[data-act="exitPreview"]').focus();
+        };
+        if (id === KAFKA.id && !themeEntitled(id)) {
+          const dialog = document.createElement('dialog');
+          dialog.className = 'bc-update-popup';
+          dialog.setAttribute('aria-labelledby', 'bc-kafka-purchase-title');
+          dialog.innerHTML = `<h2 id="bc-kafka-purchase-title">Kafka</h2>
+            <p>ติดต่อขอซื้อที่เจ้าของ ราคา 29 บาท</p>
+            <form method="dialog" class="bc-update-actions">
+              <button value="close" autofocus>ปิด</button>
+              <button value="preview">ดูตัวอย่าง</button>
+            </form>`;
+          dialog.addEventListener('close', () => {
+            dialog.remove();
+            if (dialog.returnValue === 'preview' && currentSkinById(id)) showPreview();
+          }, { once: true });
+          document.body.append(dialog);
+          dialog.showModal();
+        } else {
+          showPreview();
+        }
         break;
       }
       case 'previewScreen':
@@ -4133,6 +4256,12 @@ function mountUi() {
       case 'unlockPhone':
         phoneEffect(t);
         phoneLocked = false;
+        if (['phone', 'social'].includes(t.dataset.unlockTab)) {
+          if (t.dataset.unlockTab === 'phone') phoneName = null;
+          openTab(t.dataset.unlockTab);
+          break;
+        }
+        if ([KAFKA.id,HIMEKO.id].includes(activeSkin())) tab = 'home';
         render();
         break;
       case 'close': setOpen(false); break;
@@ -4142,6 +4271,15 @@ function mountUi() {
         render();
         break;
       case 'licApply': applyLicense(); break;
+      case 'redeemHimeko':
+        if (cur?.journey && tab === 'decorations') {
+          void progressStore.update(redeemHimeko).then(changed => {
+            if (changed) toast('success', 'แลกธีม Himeko แล้ว');
+            else if (!ownsHimeko()) toast('warning', progressStore.get().points < HIMEKO.price ? 'แต้มไม่พอสำหรับแลกธีม' : 'บันทึกการแลกไม่สำเร็จ ลองอีกครั้ง');
+            if (open && tab === 'decorations') render();
+          }).catch(() => toast('error','บันทึกการแลกไม่สำเร็จ'));
+        }
+        break;
       case 'exportChat': exportActiveChat(); break;
       case 'chooseChatBackup': $('[data-act="importChat"]')?.click(); break;
       case 'settingsSection':
@@ -4170,7 +4308,7 @@ function mountUi() {
         toast('success', 'รีเซ็ตตำแหน่งและขนาดปุ่มแล้ว');
         break;
       case 'setSkin': {
-        if (!canCustomizeTheme() && t.dataset.v !== 'default') break;
+        if (!canCustomizeTheme(t.dataset.v) && t.dataset.v !== 'default') break;
         const key = isTouhou() ? 'touhouSkin' : cur?.journey ? 'hsrSkin' : 'skin';
         const skin = currentSkinById(t.dataset.v);
         if (!skin && t.dataset.v !== 'default') break;
@@ -4182,7 +4320,7 @@ function mountUi() {
         break;
       }
       case 'wallPick': {
-        if (!canCustomizeTheme()) break;
+        if (!canCustomizeTheme(activeSkin())) break;
         const skinId = activeSkin();
         if (cur?.journey && skinId === 'default') break;
         const id = cur?.journey && t.dataset.screen === 'lock' ? skinId + '-lock' : skinId;
@@ -4205,7 +4343,7 @@ function mountUi() {
         break;
       }
       case 'wallClear':
-        if (!canCustomizeTheme() || (cur?.journey && activeSkin() === 'default')) break;
+        if (!canCustomizeTheme(activeSkin()) || (cur?.journey && activeSkin() === 'default')) break;
         void clearWall(activeSkin() + (cur?.journey && t.dataset.screen === 'lock' ? '-lock' : '')).then(() => { applySkin(); render(); });
         break;
       case 'imgMenu': { const k = t.dataset.key; imgMenu = imgMenu === k ? null : k; urlFor = null; render(); break; }
@@ -4769,6 +4907,10 @@ jQuery(() => {
   }
   progressStore = createProgressStore(ctx().getRequestHeaders?.(), () => {
     if (panel) panel.dataset.decoration = progressStore.get().equipped;
+    if (panel && cur?.journey && cfg.hsrSkin === HIMEKO.id && !skinPreview && panel.dataset.skin !== activeSkin()) {
+      applySkin();
+      if (open) render();
+    }
     if (open && ['settings', 'decorations'].includes(tab) && !formOpen()) render();
   });
   const showUpdateSettings = () => { if (open && tab === 'settings' && settingsSection === 'system') render(); };
@@ -4777,7 +4919,7 @@ jQuery(() => {
   mountUi();
   mountTouhouMissionPopup();
   mountTouhouRelationshipPopup();
-  for (const sheet of ['./hsr-skill-cards.css', './hsr-transformation.css']) {
+  for (const sheet of ['./hsr-skill-cards.css', './hsr-transformation.css', './hsr-modern.css', './hsr-kafka.css', './hsr-himeko.css']) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = new URL(sheet + '?v=2.1.4-compact-cards', import.meta.url).href;

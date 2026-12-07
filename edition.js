@@ -67,7 +67,7 @@ export async function checkKey(raw, { savedActivation = null } = {}) {
     const payload = JSON.parse(new TextDecoder().decode(payloadBytes));
     if (!payload || payload.v !== 1 || payload.p !== 'bot-console' || !UUID.test(payload.id)) return { key: '', reason: 'format' };
     const pack = payload.pack === undefined ? 'hi3' : payload.pack;
-    if (!['hi3', 'hsr', 'both'].includes(pack)) return { key: '', reason: 'format' };
+    if (!['hi3', 'hsr', 'both', 'hsr-kafka'].includes(pack)) return { key: '', reason: 'format' };
     if (!Number.isSafeInteger(payload.iat) || (payload.exp !== null && !Number.isSafeInteger(payload.exp))) return { key: '', reason: 'format' };
     const redeem = payload.mode === 'redeem';
     if (payload.mode !== undefined && (!redeem || !Number.isSafeInteger(payload.exp))) return { key: '', reason: 'format' };

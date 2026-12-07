@@ -7,4 +7,13 @@ export const HSR_SKINS = [
   { id: 'hsr-herta', title: 'The Herta', who: 'ม่วง–ทองแบบหอวิจัย', wall: 'hsr/the-herta.jpg', lockWall: lockArt('the herta.jpg'), emojis: [sticker('herta.png'), sticker('herta-2.png')] },
 ];
 
-export const hsrSkinById = id => HSR_SKINS.find(skin => skin.id === id);
+export const KAFKA = {
+  id: 'hsr-kafka', title: 'Kafka', wall: 'hsr/kafka-nocturne.jpg',
+  lockWall: sticker('kafka-nocturne.jpg'),
+  consoleIcon: new URL('./icons/hsr/kafka-console.svg', import.meta.url).href,
+};
+export const HIMEKO = {
+  id: 'hsr-himeko', title: 'Himeko', price: 100, wall: 'hsr/himeko.jpg',
+  lockWall: sticker('himeko.jpg'), consoleIcon: new URL('./icons/hsr/himeko-console.svg', import.meta.url).href,
+};
+export const hsrSkinById = id => id === HIMEKO.id ? HIMEKO : id === KAFKA.id ? KAFKA : HSR_SKINS.find(skin => skin.id === id);
